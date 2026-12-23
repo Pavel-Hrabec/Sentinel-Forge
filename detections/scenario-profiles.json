@@ -1,0 +1,100 @@
+{
+  "brute-force-lateral-movement": {
+    "DisplayName": "RDP brute force followed by lateral movement",
+    "LegacyDisplayName": "RDP brute force followed by lateral movement",
+    "Description": "Repeated failed RDP authentication is associated with a successful remote logon, an internal RDP connection and discovery commands. Investigate the source IP, exposed services, account activity and destination host.",
+    "Summary": "RDP authentication failures, successful access and lateral movement indicators were observed.",
+    "RecommendedActions": "Confirm the activity with the account owner, investigate both hosts, review remote access exposure and contain unauthorized sessions."
+  },
+  "credential-theft-privesc": {
+    "DisplayName": "LSASS credential dumping and account creation",
+    "LegacyDisplayName": "LSASS credential dumping and account creation",
+    "Description": "Credential access indicators are associated with account creation and elevated activity. Review process ancestry, command lines, account changes and subsequent access.",
+    "Summary": "Credential access indicators and account changes were observed.",
+    "RecommendedActions": "Investigate the process tree and new accounts, verify approvals and contain affected systems if the activity is unauthorized."
+  },
+  "data-exfiltration": {
+    "DisplayName": "Sensitive data collection and exfiltration",
+    "LegacyDisplayName": "Sensitive data collection and exfiltration",
+    "Description": "Sensitive resource discovery, file access, outbound transfer and DNS activity may indicate data collection and exfiltration. Validate the accessed resources and destinations.",
+    "Summary": "Sensitive data access and outbound communication indicators were observed.",
+    "RecommendedActions": "Verify the business purpose, inspect accessed files and outbound destinations, and assess potential data exposure."
+  },
+  "ransomware-deployment": {
+    "DisplayName": "Ransomware behavior with file encryption",
+    "LegacyDisplayName": "Ransomware behavior with file encryption",
+    "Description": "Suspicious process execution, recovery tampering, file changes and persistence indicators may indicate ransomware. Review the process tree, affected files and recovery configuration.",
+    "Summary": "Process execution and file activity consistent with ransomware were observed.",
+    "RecommendedActions": "Investigate affected hosts, preserve evidence and contain unauthorized encryption or recovery tampering."
+  },
+  "atomic-t1003-os-credential-dumping": {
+    "DisplayName": "Suspicious credential dumping and sensitive file access",
+    "LegacyDisplayName": "Atomic T1003 Os Credential Dumping",
+    "Description": "Process and file events contain indicators of credential access. Inspect command lines, process ancestry, sensitive file paths and the initiating account.",
+    "Summary": "Credential access indicators were observed in process and file events.",
+    "RecommendedActions": "Validate tool usage, inspect the process tree and sensitive file access, and investigate subsequent authentication."
+  },
+  "atomic-t1005-data-from-local-system": {
+    "DisplayName": "Suspicious collection of local files",
+    "LegacyDisplayName": "Atomic T1005 Data From Local System",
+    "Description": "File access patterns may indicate collection of sensitive local data. Review the files, requesting process and account before assessing possible staging or exfiltration.",
+    "Summary": "Potential collection of local files was observed.",
+    "RecommendedActions": "Review accessed paths and process ownership, confirm the business purpose and investigate subsequent archive creation or transfers."
+  },
+  "atomic-t1021-remote-services": {
+    "DisplayName": "Suspicious authentication to remote services",
+    "LegacyDisplayName": "Atomic T1021 Remote Services",
+    "Description": "Remote authentication events may indicate lateral movement. Validate the account, source system, destination service and authorization for remote access.",
+    "Summary": "Potential lateral movement through remote services was observed.",
+    "RecommendedActions": "Review the source and destination hosts, validate the account activity and inspect remote session execution."
+  },
+  "atomic-t1053-scheduled-taskjob": {
+    "DisplayName": "Suspicious scheduled task creation and registry changes",
+    "LegacyDisplayName": "Atomic T1053 Scheduled Taskjob",
+    "Description": "Process execution and task-related registry changes may indicate a scheduled task used for execution or persistence. Inspect the task action, creator and referenced executable.",
+    "Summary": "Scheduled task creation and related configuration changes were observed.",
+    "RecommendedActions": "Inspect the task definition, creator, trigger and payload, and compare the activity with approved administration."
+  },
+  "atomic-t1059-command-and-scripting-interpreter": {
+    "DisplayName": "Suspicious command and script interpreter activity",
+    "LegacyDisplayName": "Atomic T1059 Command And Scripting Interpreter",
+    "Description": "Command or scripting interpreter activity contains suspicious execution indicators. Review the command line, parent process, script content and account.",
+    "Summary": "Suspicious command or script interpreter activity was observed.",
+    "RecommendedActions": "Review the process tree and script content, validate the initiating user and investigate file or network activity."
+  },
+  "atomic-t1078-valid-accounts": {
+    "DisplayName": "Potential misuse of valid account credentials",
+    "LegacyDisplayName": "Atomic T1078 Valid Accounts",
+    "Description": "Authentication events contain indicators of possible credential misuse. Check the source, destination, authentication method and expected account activity.",
+    "Summary": "Potential misuse of valid account credentials was observed.",
+    "RecommendedActions": "Validate the sign-in with the account owner, compare access patterns and investigate subsequent activity."
+  },
+  "atomic-t1110-brute-force": {
+    "DisplayName": "Repeated authentication failures with successful account access",
+    "LegacyDisplayName": "Atomic T1110 Brute Force",
+    "Description": "Authentication failures and successful access may indicate password guessing or spraying. Review the affected accounts, source IPs, timing and successful session.",
+    "Summary": "Repeated failed authentication and successful access were observed.",
+    "RecommendedActions": "Validate the successful access, inspect the source and affected accounts, and investigate subsequent activity."
+  },
+  "atomic-t1136-create-account": {
+    "DisplayName": "Suspicious user account creation",
+    "LegacyDisplayName": "Atomic T1136 Create Account",
+    "Description": "Account creation or related account changes may establish unauthorized access. Review the initiating identity, account properties, group membership and approvals.",
+    "Summary": "Potentially unauthorized account creation or account changes were observed.",
+    "RecommendedActions": "Verify the change request and creator, review privileges and subsequent sign-ins, and disable unauthorized accounts."
+  },
+  "atomic-t1486-data-encrypted-for-impact": {
+    "DisplayName": "File encryption activity with recovery tampering",
+    "LegacyDisplayName": "Atomic T1486 Data Encrypted For Impact",
+    "Description": "File changes and recovery deletion commands may indicate ransomware impact. Inspect affected paths, process command lines and recovery status.",
+    "Summary": "File activity and recovery tampering indicators were observed.",
+    "RecommendedActions": "Investigate the responsible processes, isolate unauthorized activity, preserve evidence and validate recovery options."
+  },
+  "atomic-t1547-boot-or-logon-autostart-execution": {
+    "DisplayName": "Autostart registry changes with logon process execution",
+    "LegacyDisplayName": "Atomic T1547 Boot Or Logon Autostart Execution",
+    "Description": "Autostart registry changes and associated process activity may indicate persistence. Inspect the modified keys, referenced payload and initiating account.",
+    "Summary": "Autostart configuration changes and logon execution indicators were observed.",
+    "RecommendedActions": "Review the registry values, validate the payload and change owner, and investigate persistence on affected hosts."
+  }
+}

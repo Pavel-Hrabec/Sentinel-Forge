@@ -1,8 +1,8 @@
 {
   "id": "S1",
   "group": "S1",
-  "name": "INCIDENT-LAB S1 - identity, consent and mail forwarding (synthetic)",
-  "description": "S1: MFA denials, risky sign-in, app consent, mailbox forwarding and PIM assignment. One isolated synthetic incident; no live Entra or Exchange actions.",
+  "name": "Suspicious sign-in followed by application consent and mailbox forwarding",
+  "description": "MFA rejections and a risky sign-in are associated with application consent, mailbox forwarding and a privileged role assignment. Verify the account activity, consented permissions, forwarding destination and role-change approvals.",
   "tableName": "IncidentLabS1_CL",
   "ruleId": "f20dd571-9114-44b5-8cca-202611150001",
   "severity": "High",

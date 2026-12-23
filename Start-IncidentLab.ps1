@@ -285,7 +285,9 @@ function Test-PackDeployment {
     $expectedQuery = (Get-PackQuery $Pack).Trim().Replace([string][char]13, '')
     $actualQuery = ([string]$rule.properties.query).Trim().Replace([string][char]13, '')
     return [bool]($actualQuery -ceq $expectedQuery -and $rule.properties.enabled -and
-        $rule.properties.incidentConfiguration.createIncident -and $rule.properties.severity -eq $Pack.Manifest.severity)
+        $rule.properties.incidentConfiguration.createIncident -and $rule.properties.severity -eq $Pack.Manifest.severity -and
+        $rule.properties.displayName -ceq $Pack.Manifest.name -and $rule.properties.description -ceq $Pack.Manifest.description -and
+        $rule.properties.alertDetailsOverride.alertDisplayNameFormat -ceq $Pack.Manifest.name)
 }
 
 function Invoke-BicepDeployment {
@@ -407,12 +409,37 @@ function Get-LogCount {
 
 function Get-Incidents {
     param([string]$CurrentRunId)
+    $query = "SecurityAlert | where TimeGenerated > ago(30d) | where tostring(ExtendedProperties) contains '$CurrentRunId' | extend RuleIds=parse_json(tostring(parse_json(ExtendedProperties)['Analytic Rule Ids'])) | mv-expand RuleId=RuleIds | project SystemAlertId, RuleId=tostring(RuleId)"
+    $alerts = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--workspace', $config.workspaceId, '--analytics-query', $query, '--timespan', 'P30D', '-o', 'json'))
+    if (-not $alerts.Count) { return @() }
+    $rulesByAlert = @{}
+    foreach ($alert in $alerts) {
+        $identifier = ([string]$alert.RuleId -split '/')[-1]
+        if (-not $rulesByAlert.ContainsKey($alert.SystemAlertId)) { $rulesByAlert[$alert.SystemAlertId] = @() }
+        $rulesByAlert[$alert.SystemAlertId] += $identifier
+    }
     $token = Get-AzureToken 'https://management.azure.com/'
-    $uri = "https://management.azure.com$workspaceResourceId/providers/Microsoft.SecurityInsights/incidents?api-version=2024-03-01"
+    $headers = @{ Authorization = "Bearer $token" }
+    $base = "https://management.azure.com$workspaceResourceId/providers/Microsoft.SecurityInsights/incidents"
+    $uri = "$base`?api-version=2024-03-01"
     $found = @()
+    $targetRules = @($alerts | ForEach-Object { ([string]$_.RuleId -split '/')[-1] } | Select-Object -Unique)
     while ($uri) {
-        $page = Invoke-RestMethod -Method Get -Uri $uri -Headers @{ Authorization = "Bearer $token" }
-        $found += @($page.value | Where-Object { $_.properties.title -like "*$CurrentRunId*" })
+        $page = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers
+        foreach ($incident in $page.value) {
+            $related = @($incident.properties.relatedAnalyticRuleIds | ForEach-Object { ($_ -split '/')[-1] })
+            if (-not @($related | Where-Object { $_ -in $targetRules }).Count) { continue }
+            $attachedUri = "$base/$($incident.name)/alerts?api-version=2024-03-01"
+            $attached = Invoke-RestMethod -Method Post -Uri $attachedUri -Headers $headers
+            $matched = @($attached.value | ForEach-Object {
+                $identifier = $_.properties.systemAlertId
+                if ($rulesByAlert.ContainsKey($identifier)) { $rulesByAlert[$identifier] }
+            } | Select-Object -Unique)
+            if ($matched.Count) {
+                $incident | Add-Member -NotePropertyName MatchedRuleIds -NotePropertyValue $matched -Force
+                $found += $incident
+            }
+        }
         $uri = if ($page.PSObject.Properties.Name -contains 'nextLink') { $page.nextLink } else { $null }
     }
     return $found
@@ -427,7 +454,7 @@ function Wait-ForResults {
         foreach ($pack in $Packs) {
             $expected = @(New-Events $pack $CurrentRunId).Count
             $actual = Get-LogCount $pack $CurrentRunId
-            $matches = @($incidents | Where-Object { $_.properties.title -like "$($pack.Manifest.name) - $CurrentRunId*" })
+            $matches = @($incidents | Where-Object { $pack.Manifest.ruleId -in $_.MatchedRuleIds })
             Write-Output "$($pack.Id): $actual/$expected rows; $($matches.Count) incident(s)."
             if ($actual -lt $expected -or $matches.Count -eq 0) { $complete = $false }
             foreach ($incident in $matches) {

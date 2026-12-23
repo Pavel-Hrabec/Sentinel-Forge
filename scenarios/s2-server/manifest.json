@@ -1,8 +1,8 @@
 {
   "id": "S2",
   "group": "S2",
-  "name": "INCIDENT-LAB S2 - LSASS and audit tampering (synthetic)",
-  "description": "S2: local admin change, LSASS access, suspicious service and Security log clear. Event 1102 does not prove Event Log service stopped.",
+  "name": "LSASS access followed by service installation and security log clearing",
+  "description": "LSASS access, service installation and Security log clearing occurred on a host. Investigate the initiating account, process ancestry, installed service and whether these actions were authorized.",
   "tableName": "IncidentLabS2_CL",
   "ruleId": "f20dd571-9114-44b5-8cca-202611150002",
   "severity": "High",

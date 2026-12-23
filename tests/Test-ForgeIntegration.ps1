@@ -56,8 +56,8 @@ try {
     foreach ($answer in @('1', '0', '0')) { $global:ForgeTestAnswers.Enqueue($answer) }
     $preview = (& $launcher -ConfigPath $configPath -PreviewOnly 6>&1 | Out-String)
     if ($preview -notmatch '1\. Ingest simulated attacks' -or
-        $preview -notmatch 'Credential access and audit tampering' -or
-        $preview -notmatch 'OS Credential Dumping \(T1003\)' -or
+        $preview -notmatch 'LSASS access followed by service installation and security log clearing' -or
+        $preview -notmatch 'Suspicious credential dumping and sensitive file access' -or
         $preview -notmatch 'Accepted upload linked to IIS worker shell execution') {
         throw 'Main option 1 must list named scenarios from all engines together.'
     }

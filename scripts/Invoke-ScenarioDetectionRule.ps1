@@ -144,50 +144,7 @@ function ConvertTo-ScenarioKey {
     return $key
 }
 
-function Get-ScenarioDetectionProfile {
-    param(
-        [Parameter(Mandatory = $true)][string]$ScenarioKey,
-        [Parameter(Mandatory = $true)][string]$FallbackName
-    )
-
-    $profiles = @{
-        "brute-force-lateral-movement" = [pscustomobject]@{
-            DisplayName = "RDP brute force followed by lateral movement"
-            Description = "Detects repeated failed RDP authentication attempts followed by a successful remote logon, an internal RDP connection, and discovery command execution. This pattern can indicate credential compromise followed by hands-on-keyboard lateral movement. Investigate the source IP, validate the account activity with the user, review RDP exposure, and isolate affected hosts if the activity is unauthorized."
-            Summary = "A sequence of RDP failures, successful authentication, lateral RDP activity, and discovery commands was observed."
-            RecommendedActions = "Confirm whether the sign-in and RDP activity were expected. Reset the affected account if unauthorized, revoke sessions, inspect the source and destination hosts, review command execution, and restrict exposed RDP access."
-        }
-        "credential-theft-privesc" = [pscustomobject]@{
-            DisplayName = "LSASS credential dumping and account creation"
-            Description = "Detects process activity consistent with LSASS credential access together with local administrator account creation and follow-on elevated access. This pattern can indicate credential theft, privilege escalation, and persistence. Review process command lines, validate the account creation, collect endpoint evidence, and rotate credentials for impacted users."
-            Summary = "Credential dumping behavior, administrator account changes, and elevated follow-on activity were observed."
-            RecommendedActions = "Validate the new or modified account, disable it if unauthorized, collect endpoint triage data, review LSASS access, reset impacted credentials, and hunt for lateral movement using the elevated account."
-        }
-        "data-exfiltration" = [pscustomobject]@{
-            DisplayName = "Sensitive data collection and exfiltration"
-            Description = "Detects sensitive resource discovery, bulk file access, large outbound network transfers, and DNS queries consistent with data staging or exfiltration. This pattern can indicate an insider threat or a compromised privileged account. Review accessed objects and files, inspect outbound destinations, and preserve evidence for data exposure assessment."
-            Summary = "Sensitive data access, bulk file activity, outbound transfer volume, and DNS activity were observed."
-            RecommendedActions = "Validate the user activity, review accessed files and audit objects, block or investigate outbound destinations, inspect DNS queries, contain the source host if unauthorized, and assess possible data exposure."
-        }
-        "ransomware-deployment" = [pscustomobject]@{
-            DisplayName = "Ransomware behavior with file encryption"
-            Description = "Detects a chain of suspicious script or payload execution, recovery deletion commands, high-volume file rename or modification activity, and registry persistence changes. This pattern can indicate ransomware execution or preparation for impact. Prioritize endpoint isolation, process containment, and recovery validation."
-            Summary = "Payload execution, recovery tampering, file encryption activity, and registry persistence were observed."
-            RecommendedActions = "Isolate impacted hosts, stop malicious processes, preserve forensic evidence, validate backups, review encrypted or renamed files, check registry persistence, and begin incident response escalation."
-        }
-    }
-
-    if ($profiles.ContainsKey($ScenarioKey)) {
-        return $profiles[$ScenarioKey]
-    }
-
-    return [pscustomobject]@{
-        DisplayName = $FallbackName
-        Description = "Detects a correlated sequence of security events across multiple data sources that may indicate unauthorized activity. Review the involved accounts, hosts, IP addresses, commands, files, and network destinations to determine whether the activity is expected."
-        Summary = "A correlated sequence of security events was observed across multiple telemetry sources."
-        RecommendedActions = "Validate the activity owner, review the involved entities, inspect supporting telemetry, contain affected assets if unauthorized, and document the investigation outcome."
-    }
-}
+. (Join-Path $PSScriptRoot '_ScenarioProfiles.ps1')
 
 function New-EntityMapping {
     param(
@@ -471,7 +428,8 @@ function Remove-ExistingScenarioRules {
         [Parameter(Mandatory = $true)][string]$ListUri,
         [Parameter(Mandatory = $true)][string]$DisplayName,
         [Parameter(Mandatory = $true)][string]$BaseRuleId,
-        [Parameter(Mandatory = $true)][string]$KeepRuleId
+        [Parameter(Mandatory = $true)][string]$KeepRuleId,
+        [string]$LegacyDisplayName
     )
 
     Write-Host ""
@@ -487,7 +445,7 @@ function Remove-ExistingScenarioRules {
     foreach ($rule in @($rules.value)) {
         if ($rule.name -eq $KeepRuleId) { continue }
         if ($rule.name -notlike "$BaseRuleId*") { continue }
-        if ($rule.properties.displayName -ne $DisplayName) { continue }
+        if ($rule.properties.displayName -notin @($DisplayName, $LegacyDisplayName)) { continue }
 
         Write-Host "  Deleting old rule resource '$($rule.name)'." -ForegroundColor DarkCyan
         $deleteOutput = az rest --method delete --uri "$($rule.id)?api-version=2025-09-01" 2>&1
@@ -518,7 +476,9 @@ $displayName = if ([string]::IsNullOrWhiteSpace($RuleName)) {
     $RuleName
 }
 
-$baseRuleId = ConvertTo-RuleResourceName -DisplayName $displayName
+$identityName = if ([string]::IsNullOrWhiteSpace($RuleName)) { $detectionProfile.LegacyDisplayName } else { $RuleName }
+$baseRuleId = ConvertTo-RuleResourceName -DisplayName $identityName
+$detectionProfile.DisplayName = $displayName
 $ruleId = if ($FreshDemoRun) {
     ConvertTo-RunRuleResourceName -BaseRuleId $baseRuleId -RunStamp (ConvertTo-RunStamp -Scenario $scenario)
 } else {
@@ -617,7 +577,7 @@ if ($PreviewOnly) {
 }
 
 if ($FreshDemoRun) {
-    Remove-ExistingScenarioRules -ListUri $listUri -DisplayName $displayName -BaseRuleId $baseRuleId -KeepRuleId $ruleId
+    Remove-ExistingScenarioRules -ListUri $listUri -DisplayName $displayName -BaseRuleId $baseRuleId -KeepRuleId $ruleId -LegacyDisplayName $detectionProfile.LegacyDisplayName
 }
 
 $tempFile = [System.IO.Path]::GetTempFileName()

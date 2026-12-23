@@ -1,15 +1,4 @@
 function Get-ForgeSimulationCatalog {
-    $packNames = @{
-        S1 = 'Identity compromise, app consent and mailbox forwarding'
-        S2 = 'Credential access and audit tampering'
-        S3 = 'Pipeline compromise, Key Vault access and AKS execution'
-    }
-    $scenarioNames = @{
-        'brute-force-lateral-movement' = 'Password attack followed by lateral movement'
-        'credential-theft-privesc' = 'Credential theft, privilege escalation and persistence'
-        'data-exfiltration' = 'Sensitive data collection and exfiltration'
-        'ransomware-deployment' = 'Ransomware execution, encryption and persistence'
-    }
     $techniques = @{
         T1003 = 'Credential dumping telemetry across process, file and authentication activity.'
         T1005 = 'Collection of local files and data before potential exfiltration.'
@@ -23,16 +12,9 @@ function Get-ForgeSimulationCatalog {
         T1547 = 'Boot and logon autostart changes used to maintain persistence.'
     }
     foreach ($item in Get-SentinelForgeCatalog | Where-Object { $_.Family -ne 'Hunting candidate' }) {
-        if ($item.Engine -eq 'pack' -and $packNames.ContainsKey($item.SourcePath)) { $item.Name = $packNames[$item.SourcePath] }
-        elseif ($item.Name -match '^atomic-(t[0-9]+)-(.+)$') {
+        if ($item.Engine -eq 'generated' -and [IO.Path]::GetFileNameWithoutExtension($item.SourcePath) -match '^atomic-(t[0-9]+)-(.+)$') {
             $technique = $Matches[1].ToUpperInvariant()
-            $title = (Get-Culture).TextInfo.ToTitleCase(($Matches[2] -replace '-', ' '))
-            if ($item.Description -match 'Technique T[0-9]+ - ([^.]+)\.') { $title = $Matches[1] }
-            $item.Name = "$title ($technique)"
             if ($techniques.ContainsKey($technique)) { $item.Description = $techniques[$technique] }
-        } elseif ($item.Engine -eq 'generated') {
-            $item.Name = $scenarioNames[$item.Name]
-            if (-not $item.Name) { $item.Name = [IO.Path]::GetFileNameWithoutExtension($item.SourcePath) -replace '-', ' ' }
         }
         $item
     }

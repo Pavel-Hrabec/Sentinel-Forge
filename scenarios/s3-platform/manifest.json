@@ -1,8 +1,8 @@
 {
   "id": "S3",
   "group": "S3",
-  "name": "INCIDENT-LAB S3 - pipeline, vault and AKS (synthetic)",
-  "description": "S3: PAT use, app secret, Container App change, Key Vault reads and AKS pod exec. Does not create native Defender for Containers alerts.",
+  "name": "Application credential addition with Key Vault access and Kubernetes execution",
+  "description": "DevOps credential use is associated with application credential addition, a container application change, repeated Key Vault reads and Kubernetes execution. Review the initiating identities, credential owner, accessed secrets and workload commands.",
   "tableName": "IncidentLabS3_CL",
   "ruleId": "f20dd571-9114-44b5-8cca-202611150003",
   "severity": "High",

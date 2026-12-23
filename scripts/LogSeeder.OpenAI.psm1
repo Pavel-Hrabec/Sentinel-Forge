@@ -2,6 +2,7 @@ Set-StrictMode -Version Latest
 
 $script:ModuleRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:ProjectRoot = Split-Path -Parent $script:ModuleRoot
+. (Join-Path $PSScriptRoot '_ScenarioProfiles.ps1')
 
 $script:DefaultCategoryMap = @{
     Authentication = @{
@@ -1409,9 +1410,10 @@ function Invoke-LogSeederWorkflow {
 function Get-LogSeederCatalog {
     foreach ($file in Get-ScenarioFiles) {
         $scenario = Read-JsonFile -Path $file.FullName
+        $profile = Get-ScenarioDetectionProfile -ScenarioKey $file.BaseName -FallbackName ($scenario.name -replace '-', ' ')
         [pscustomobject]@{
             Family = 'Generated scenario'
-            Name = $scenario.name
+            Name = $profile.DisplayName
             Id = "scenario:$($file.BaseName)"
             Description = $scenario.description
             Engine = 'generated'

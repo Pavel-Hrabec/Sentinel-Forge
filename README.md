@@ -14,6 +14,19 @@ Start the PowerShell menu and choose **1. Ingest simulated attacks**. It lists e
 
 Choose a scenario to prepare its tables and ingest its telemetry. **After a successful upload**, Forge asks **Also create its detection rules?** A **Yes** saves automatic rule creation for that scenario and workspace in your local, Git-ignored `config.json`. Future uploads of the same scenario create/update its matching rules without repeating the question. A **No** leaves the question available for next time. An unsuccessful upload does not proceed to the question or create rules. Existing enabled rules can still match newly uploaded telemetry.
 
+Scenario execution prepares or reuses the Azure ingestion infrastructure: tables, data collection endpoints and data collection rules in an existing Sentinel workspace. It generates or replays telemetry, then optionally creates the associated analytics rules. The current repository does not provision endpoint VMs, networks or application workloads, and it does not execute attack commands on endpoints.
+
+The original engine retains separate **Deploy only**, **Replay only**, **Deploy and replay**, and **Verify** actions:
+
+~~~powershell
+# Open the original deployment and replay action menu:
+pwsh -NoProfile -File ./Start-IncidentLab.ps1
+# Prepare the three original scenarios without ingesting logs:
+pwsh -NoProfile -File ./Start-IncidentLab.ps1 -Action Deploy -Scenario All
+~~~
+
+Rule and incident titles describe the observed behavior. Internal scenario keys, telemetry provenance and resource IDs support repeatable replay and verification.
+
 **Detection rules → Create detection rules for a scenario** uses the same named catalog without ingesting telemetry. Generated and archive scenarios reuse the latest successful upload recorded for that workspace, preserving its run identifiers. **Reset automatic rule creation for this workspace** clears saved choices. Preview mode never saves a rule choice. Table samples, file import and AI schema generation are under **Telemetry utilities**; these arbitrary samples have no bundled scenario rule to offer.
 
 ## Telemetry options
@@ -134,6 +147,7 @@ pwsh -NoProfile -File ./tests/Test-ScenarioWorkflow.ps1
 pwsh -NoProfile -File ./tests/Test-PackTelemetryOnly.ps1
 pwsh -NoProfile -File ./tests/Test-ArchiveWorkflow.ps1
 pwsh -NoProfile -File ./tests/Test-ConsoleEndOfInput.ps1
+pwsh -NoProfile -File ./tests/Test-DetectionPresentation.ps1
 # Optional local archive checks, with no Azure writes:
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```

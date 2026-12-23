@@ -130,7 +130,7 @@ resource rule 'Microsoft.SecurityInsights/alertRules@2024-03-01' = if (deployRul
     suppressionEnabled: true
     suppressionDuration: 'PT20M'
     eventGroupingSettings: { aggregationKind: 'AlertPerResult' }
-    alertDetailsOverride: { alertDisplayNameFormat: '${ruleDisplayName} - {{RunId}}' }
+    alertDetailsOverride: { alertDisplayNameFormat: ruleDisplayName }
     customDetails: { RunId: 'RunId' }
     incidentConfiguration: {
       createIncident: true
