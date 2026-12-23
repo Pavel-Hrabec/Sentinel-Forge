@@ -95,7 +95,7 @@ function Invoke-ForgeTelemetryMenu {
         }
         Write-Host '0. Back / exit'
         $answer = Read-Host 'Choose a scenario'
-        if ($answer -eq '0') { return }
+        if ($null -eq $answer -or $answer -eq '0' -or ([Console]::IsInputRedirected -and [string]::IsNullOrWhiteSpace($answer))) { return }
         $number = 0
         if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $scenarios.Count) {
             Write-Host 'Choose a number from the scenario catalog.' -ForegroundColor Yellow

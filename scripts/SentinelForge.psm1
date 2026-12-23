@@ -11,6 +11,7 @@ function Read-ForgeChoice {
     }
     Write-Host '0. Back / exit'
     $answer = Read-Host 'Choose an option'
+    if ($null -eq $answer -or ([Console]::IsInputRedirected -and [string]::IsNullOrWhiteSpace($answer))) { return 0 }
     $number = 0
     if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 0 -or $number -gt $Items.Count) {
         Write-Host 'Choose a number from the menu.' -ForegroundColor Yellow
@@ -114,6 +115,7 @@ function Read-ForgeGuid {
     $prompt = if ($hasDefault) { "$Label [$Current] (q to cancel)" } else { "$Label (q to cancel)" }
     while ($true) {
         $answer = Read-Host $prompt
+        if ($null -eq $answer) { return $null }
         if ($answer -ieq 'q') { return $null }
         if (-not $answer -and $hasDefault) { return $existing.ToString() }
         $value = [guid]::Empty
@@ -144,18 +146,19 @@ function Invoke-ForgeConfiguration {
     if ($PreviewOnly) { Write-Host 'Open Configure workspace without PreviewOnly to sign in.'; return $true }
     if (-not $azReady) { Write-Host 'After installing Azure CLI, open Configure workspace to sign in.'; return $true }
     do { $answer = Read-Host 'Sign in now? [Y/n]' } until (-not $answer -or $answer -match '^(y|yes|n|no)$')
-    if ($answer -match '^(n|no)$') { return $true }
-    $previousSelector = [Environment]::GetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2')
-    try {
-        $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = 'off'
-        & az login --tenant $tenantId --use-device-code --output none
-        $loginExitCode = $LASTEXITCODE
-    } finally {
-        [Environment]::SetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2', $previousSelector, 'Process')
+    if ($answer -notmatch '^(n|no)$') {
+        $previousSelector = [Environment]::GetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2')
+        try {
+            $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = 'off'
+            & az login --tenant $tenantId --use-device-code --output none
+            $loginExitCode = $LASTEXITCODE
+        } finally {
+            [Environment]::SetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2', $previousSelector, 'Process')
+        }
+        if ($loginExitCode -ne 0) { Write-Host 'Sign-in did not complete. Retry from Configure workspace.' -ForegroundColor Yellow; return $true }
+        & az account set --subscription $subscriptionId
+        if ($LASTEXITCODE -ne 0) { Write-Host 'The subscription could not be selected. Check access and Configure workspace.' -ForegroundColor Yellow; return $true }
     }
-    if ($loginExitCode -ne 0) { Write-Host 'Sign-in did not complete. Retry from Configure workspace.' -ForegroundColor Yellow; return $true }
-    & az account set --subscription $subscriptionId
-    if ($LASTEXITCODE -ne 0) { Write-Host 'The subscription could not be selected. Check access and Configure workspace.' -ForegroundColor Yellow; return $true }
     try {
         . (Join-Path $script:ForgeRoot 'scripts/_WorkspaceContext.ps1')
         $context = Resolve-WorkspaceContext -ConfigPath $ConfigPath

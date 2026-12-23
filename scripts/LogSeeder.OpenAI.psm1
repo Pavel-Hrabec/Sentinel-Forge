@@ -206,6 +206,7 @@ function Read-MenuChoice {
 
     while ($true) {
         $raw = Read-Host "Select"
+        if ($null -eq $raw -or ([Console]::IsInputRedirected -and [string]::IsNullOrWhiteSpace($raw))) { return $null }
         $choice = -1
         if ([int]::TryParse($raw, [ref]$choice)) {
             if ($choice -eq 0) { return $null }

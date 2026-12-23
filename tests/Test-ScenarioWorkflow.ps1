@@ -49,6 +49,15 @@ try {
     }
     Invoke-UnifiedGeneratedScenario @arguments | Out-Null
     if (($global:ScenarioCalls -join ',') -ne 'upload,rule') { throw 'The saved Yes should bypass the rule question.' }
+    $latest = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable
+    $runtimePath = $latest.generatedRuns[$latest.workspaceId]['scenario:test']
+    $runtimeBefore = Get-Content -LiteralPath $runtimePath -Raw
+    $global:ScenarioCalls.Clear()
+    Invoke-UnifiedGeneratedScenario @arguments -DetectionOnly | Out-Null
+    if (($global:ScenarioCalls -join ',') -ne 'rule' -or
+        (Get-Content -LiteralPath $runtimePath -Raw) -ne $runtimeBefore) {
+        throw 'Rule-only creation must preserve the completed upload and its run identifiers.'
+    }
     # Failed ingestion must neither ask nor attempt rule creation.
     $global:ScenarioCalls.Clear()
     $global:ScenarioFailUpload = $true

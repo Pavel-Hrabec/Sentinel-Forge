@@ -276,10 +276,16 @@ function Get-PackResourceIds {
 function Test-PackDeployment {
     param($Pack)
     $ids = Get-PackResourceIds $Pack
-    return [bool]((Get-Resource $dceId '2022-06-01' -AllowMissing) -and
+    $ingestionReady = [bool]((Get-Resource $dceId '2022-06-01' -AllowMissing) -and
         (Get-Resource $ids.Table '2023-09-01' -AllowMissing) -and
-        (Get-Resource $ids.Dcr '2024-03-11' -AllowMissing) -and
-        ($SkipDetectionRules -or (Get-Resource $ids.Rule '2024-03-01' -AllowMissing)))
+        (Get-Resource $ids.Dcr '2024-03-11' -AllowMissing))
+    if (-not $ingestionReady -or $SkipDetectionRules) { return $ingestionReady }
+    $rule = Get-Resource $ids.Rule '2024-03-01' -AllowMissing
+    if (-not $rule) { return $false }
+    $expectedQuery = (Get-PackQuery $Pack).Trim().Replace([string][char]13, '')
+    $actualQuery = ([string]$rule.properties.query).Trim().Replace([string][char]13, '')
+    return [bool]($actualQuery -ceq $expectedQuery -and $rule.properties.enabled -and
+        $rule.properties.incidentConfiguration.createIncident -and $rule.properties.severity -eq $Pack.Manifest.severity)
 }
 
 function Invoke-BicepDeployment {
@@ -314,7 +320,7 @@ function Deploy-Packs {
     param([object[]]$Packs, $Workspace)
     if (-not $PrincipalId) {
         if ($PrincipalType -eq 'ServicePrincipal') { throw 'Pass -PrincipalId for a service principal.' }
-        $principal = Invoke-AzJson @('ad', 'signed-in-user', 'show', '-o', 'json')
+        $principal = Invoke-AzJson @('rest', '--method', 'GET', '--url', 'https://graph.microsoft.com/v1.0/me?$select=id', '--resource', 'https://graph.microsoft.com/')
         $script:PrincipalId = [string]$principal.id
     }
     if (-not (Get-Resource $dceId '2022-06-01' -AllowMissing) -or $ForceDeploy) {

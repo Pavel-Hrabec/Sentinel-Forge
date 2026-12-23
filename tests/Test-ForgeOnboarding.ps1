@@ -60,6 +60,13 @@ try {
         @($global:ForgeOnboardingCalls | Where-Object { $_[0] -eq 'login' }).Count) {
         throw 'Returning students should see the saved target without another onboarding sign-in.'
     }
+    $global:ForgeOnboardingCalls.Clear()
+    foreach ($answer in @('', '', '', 'no')) { $global:ForgeOnboardingAnswers.Enqueue($answer) }
+    $cached = (& $launcher -Action Configure -ConfigPath $configPath 6>&1 | Out-String)
+    if ($cached -notmatch 'Sentinel workspace: student-sentinel' -or
+        @($global:ForgeOnboardingCalls | Where-Object { $_[0] -eq 'login' }).Count) {
+        throw 'Students reusing a cached sign-in must still resolve and see the selected workspace.'
+    }
     $module = Get-Module SentinelForge
     $dependencies = (& $module {
         function Get-Command { param($Name, $ErrorAction) return $null }

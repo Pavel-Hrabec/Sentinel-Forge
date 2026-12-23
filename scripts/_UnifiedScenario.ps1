@@ -5,14 +5,36 @@ function Invoke-UnifiedGeneratedScenario {
           [switch]$DetectionOnly, [switch]$PreviewOnly)
     $scenario = Read-JsonFile -Path $ScenarioFile
     Show-ScenarioDetails -Scenario $scenario
-    $map = Get-ScenarioTableMap -Scenario $scenario -UseDefaults
-    $runtime = New-RuntimeScenario -Scenario $scenario -TableMap $map -SourcePath $ScenarioFile
+    if ($DetectionOnly -and -not $PreviewOnly) {
+        $settings = Get-Content -LiteralPath $WorkspaceConfig -Raw | ConvertFrom-Json -AsHashtable
+        $workspaceKey = Get-DetectionPreferenceKey $settings
+        $runtime = if ($settings['generatedRuns'] -and $settings.generatedRuns[$workspaceKey]) { $settings.generatedRuns[$workspaceKey][$ScenarioId] } else { $null }
+        if (-not $runtime -or -not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+            Write-Host 'Ingest this scenario first. Forge will then create rules for its latest completed upload.' -ForegroundColor Yellow
+            return
+        }
+    } else {
+        $map = Get-ScenarioTableMap -Scenario $scenario -UseDefaults
+        $runtime = New-RuntimeScenario -Scenario $scenario -TableMap $map -SourcePath $ScenarioFile
+    }
     if (-not $DetectionOnly) {
         $arguments = @{
             ScenarioFile = $runtime; WorkspaceConfig = $WorkspaceConfig
             EntitiesFile = (Get-DefaultEntitiesPath); Deploy = $true; Ingest = $true; TimeWindowHours = 4
         }
         Invoke-LogSeederScript -ScriptPath (Join-Path $script:ModuleRoot 'Invoke-AttackScenarioIngestion.ps1') -Arguments $arguments -PreviewOnly:$PreviewOnly
+        if (-not $PreviewOnly) {
+            $savedRuntime = Join-Path $script:ProjectRoot ".runs/generated/$([guid]::NewGuid()).json"
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $savedRuntime) -Force
+            Copy-Item -LiteralPath $runtime -Destination $savedRuntime
+            $runtime = $savedRuntime
+            $settings = Get-Content -LiteralPath $WorkspaceConfig -Raw | ConvertFrom-Json -AsHashtable
+            $workspaceKey = Get-DetectionPreferenceKey $settings
+            if (-not $settings['generatedRuns']) { $settings.generatedRuns = @{} }
+            if (-not $settings.generatedRuns[$workspaceKey]) { $settings.generatedRuns[$workspaceKey] = @{} }
+            $settings.generatedRuns[$workspaceKey][$ScenarioId] = $runtime
+            $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $WorkspaceConfig -Encoding utf8
+        }
     }
     if ($DetectionOnly -or (Request-ScenarioDetection -WorkspaceConfig $WorkspaceConfig -ScenarioId $ScenarioId -PreviewOnly:$PreviewOnly)) {
         Invoke-ScenarioDetectionRule -RuntimePath $runtime -WorkspaceConfig $WorkspaceConfig -FreshDemoRun:(-not $DetectionOnly) -PreviewOnly:$PreviewOnly

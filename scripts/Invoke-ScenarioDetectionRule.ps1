@@ -476,7 +476,8 @@ function Remove-ExistingScenarioRules {
 
     Write-Host ""
     Write-Host "Removing older enabled rules for this scenario..." -ForegroundColor Cyan
-    $listJson = az rest --method get --uri $ListUri 2>&1
+    # Keep CLI warnings on stderr so they cannot corrupt the JSON document.
+    $listJson = az rest --method get --uri $ListUri --only-show-errors --output json
     if ($LASTEXITCODE -ne 0) {
         $listJson | Write-Host
         throw "az rest failed while listing existing Sentinel analytics rules."
