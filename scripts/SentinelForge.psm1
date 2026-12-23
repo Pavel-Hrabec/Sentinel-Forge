@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 $script:ForgeRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'LogSeeder.OpenAI.psm1') -Force
+. (Join-Path $PSScriptRoot '_DetectionPreference.ps1')
 
 function Read-ForgeChoice {
     param([string]$Title, [string[]]$Items)
@@ -26,6 +27,10 @@ function Get-SentinelForgeCatalog {
         [pscustomobject]@{
             Family = "Forge $($pack.id)"
             Name = $pack.name
+            Id = "pack:$($pack.id)"
+            Description = $pack.description
+            Engine = 'pack'
+            SourcePath = $pack.id
             Telemetry = $pack.tableName
             Detection = "$($pack.severity) / scenarios/$($directory.Name)/$($pack.queryFile)"
         }
@@ -162,72 +167,7 @@ function Invoke-ForgeConfiguration {
     return $true
 }
 
-function Invoke-ForgeLab {
-    param([string]$ConfigPath, [switch]$DeployOnly, [switch]$PreviewOnly)
-    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
-        Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null
-        return
-    }
-    $arguments = @{ ConfigPath = $ConfigPath }
-    if ($PreviewOnly) { $arguments.Action = 'Validate' }
-    elseif ($DeployOnly) {
-        $selection = Read-Host 'Forge detections to deploy (S1, S2, S3, or All; blank cancels)'
-        if (-not $selection) { return }
-        $arguments.Action = 'Deploy'
-        $arguments.Scenario = $selection
-    } else { $arguments.Action = 'Menu' }
-    & (Join-Path $script:ForgeRoot 'Start-IncidentLab.ps1') @arguments
-}
-
-function Invoke-ForgeTelemetryMenu {
-    param([string]$ConfigPath, [switch]$PreviewOnly)
-    while ($true) {
-        $choice = Read-ForgeChoice -Title 'Telemetry' -Items @(
-            'Forge S1-S3 scenario telemetry and matching detections',
-            'Generated attack scenarios and optional detection rules',
-            'Sample telemetry for a supported table',
-            'Ingest a JSON or CSV sample file',
-            'Generate a product/vendor schema with AI',
-            'ARTEX / Hugging Face archive: selected cases or full Azure Logs'
-        )
-        if ($choice -eq 0) { return }
-        if ($choice -eq -1) { continue }
-        if ($choice -eq 1) {
-            Invoke-ForgeLab -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly
-            continue
-        }
-        $workflow = @('prebuilt', 'table', 'file', 'ai', 'artex')[$choice - 2]
-        if ($workflow -ne 'artex' -and -not (Test-Path -LiteralPath $ConfigPath)) {
-            Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null
-            continue
-        }
-        Invoke-LogSeederWorkflow -Workflow $workflow -WorkspaceConfig $ConfigPath -PreviewOnly:$PreviewOnly
-    }
-}
-
-function Invoke-ForgeDetectionMenu {
-    param([string]$ConfigPath, [switch]$PreviewOnly)
-    while ($true) {
-        $choice = Read-ForgeChoice -Title 'Detection rules and associated telemetry' -Items @(
-            'Show the rule-to-telemetry catalog',
-            'Deploy Forge S1-S3 rules',
-            'Generated scenario: select its analytics rule and telemetry action',
-            'ARTEX: select archived evidence and optional matching rules',
-            'Show additional Graph hunting candidate paths'
-        )
-        switch ($choice) {
-            0 { return }
-            1 { Get-SentinelForgeCatalog | Format-List Family, Name, Telemetry, Detection | Out-Host }
-            2 { Invoke-ForgeLab -ConfigPath $ConfigPath -DeployOnly -PreviewOnly:$PreviewOnly }
-            3 {
-                if (-not (Test-Path -LiteralPath $ConfigPath)) { Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null }
-                else { Invoke-LogSeederWorkflow -Workflow prebuilt -WorkspaceConfig $ConfigPath -PreviewOnly:$PreviewOnly }
-            }
-            4 { Invoke-LogSeederWorkflow -Workflow artex -WorkspaceConfig $ConfigPath -PreviewOnly:$PreviewOnly }
-            5 { Get-SentinelForgeCatalog | Where-Object Family -eq 'Hunting candidate' | Format-List | Out-Host }
-        }
-    }
-}
+. (Join-Path $PSScriptRoot '_ScenarioMenu.ps1')
 
 function Start-SentinelForgeMenu {
     [CmdletBinding()]
@@ -249,13 +189,14 @@ function Start-SentinelForgeMenu {
         Write-Host "`nSentinel Forge — AI Cybersecurity Academy" -ForegroundColor Cyan
         Show-ForgeTarget -ConfigPath $ConfigPath
         if ($PreviewOnly) { Write-Host 'Preview mode' -ForegroundColor Yellow }
-        $choice = Read-ForgeChoice -Title 'Main menu' -Items @('Telemetry', 'Detection rules', 'Configure workspace')
+        $choice = Read-ForgeChoice -Title 'Main menu' -Items @('Ingest simulated attacks', 'Detection rules', 'Telemetry utilities', 'Configure workspace')
         try {
             switch ($choice) {
                 0 { return }
                 1 { Invoke-ForgeTelemetryMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
                 2 { Invoke-ForgeDetectionMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
-                3 { Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null }
+                3 { Invoke-ForgeUtilityMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
+                4 { Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

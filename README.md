@@ -2,7 +2,19 @@
 
 Sentinel Forge is connected to [Pavel Hrabec's AI Cybersecurity Academy](https://www.skool.com/ai-cybersecurity-academy/about). It brings scenario telemetry, archived attack evidence, ingestion tools and their associated Microsoft Sentinel detection rules into one maintained project.
 
-Start the PowerShell menu to choose **Telemetry** or **Detection rules**. Both menus use the same packs, workspace configuration and existing ingestion engines.
+Start the PowerShell menu and choose **1. Ingest simulated attacks**. It lists every scenario by name with a short description, including the original Forge scenarios, generated Atomic technique scenarios, and the six archived ARTEX attack cases. All use the same selection flow and workspace configuration.
+
+```text
+1. Ingest simulated attacks
+2. Detection rules
+3. Telemetry utilities
+4. Configure workspace
+0. Back / exit
+```
+
+Choose a scenario to prepare its tables and ingest its telemetry. **After a successful upload**, Forge asks **Also create its detection rules?** A **Yes** saves automatic rule creation for that scenario and workspace in your local, Git-ignored `config.json`. Future uploads of the same scenario create/update its matching rules without repeating the question. A **No** leaves the question available for next time. An unsuccessful upload does not proceed to the question or create rules. Existing enabled rules can still match newly uploaded telemetry.
+
+**Detection rules → Create detection rules for a scenario** uses the same named catalog without ingesting telemetry. **Reset automatic rule creation for this workspace** clears saved choices. Preview mode never saves a rule choice. Table samples, file import and AI schema generation are under **Telemetry utilities**; these arbitrary samples have no bundled scenario rule to offer.
 
 ## Telemetry options
 
@@ -15,7 +27,7 @@ Start the PowerShell menu to choose **Telemetry** or **Detection rules**. Both m
 | Supported table samples | Reusable schemas in [schemas/](schemas/) | Use an existing rule that matches the selected schema and activity |
 | JSON or CSV sample | Rows generated from a local example file | Review the inferred schema against your detection query |
 | AI-assisted product/vendor telemetry | Reusable custom schemas using OpenAI or Azure OpenAI | Use generated fields in a corresponding detection |
-| ARTEX selected cases | Original Azure-export records for six verified correlations, with optional ±5-minute context | Create/update the rules for the chosen cases |
+| ARTEX selected cases | Original Azure-export records for six verified correlations, with ±5-minute context by default | Offer matching rule creation after upload |
 | ARTEX full Azure Logs archive | Import the downloaded Azure Logs source files | Optional matching six-case replay and rule creation after import |
 
 Forge S1-S3 creates labeled synthetic copies of sanitized DEV observations. ARTEX preserves fields from the downloaded archive in typed `ArtexSeed_*_CL` tables and retains original event times in `Timestamp`. Generated scenarios and table samples use the existing LogSeeder schema and ingestion engine.
@@ -34,7 +46,7 @@ Forge S1-S3 creates labeled synthetic copies of sanitized DEV observations. ARTE
 | Generated scenarios | Optional correlation for the chosen scenario | Matching scenario tables and configured identities |
 | Graph hunting candidates | Two manual 30-day queries | Exact new-key authentication followed by resource access or use from two addresses |
 
-Choose **Detection rules → Show the rule-to-telemetry catalog** for exact names, tables and query paths. Forge supports deployment, replay and verification separately. ARTEX rule creation is optional within its archive replay workflow. The [Graph hunting candidates](detections/hunting/) require review against the target environment's baseline.
+Choose **Detection rules → Show all rules and their telemetry** for exact names, tables and query paths. Original command-line entry points still support deployment, replay and verification separately. The [Graph hunting candidates](detections/hunting/) require review against the target environment's baseline.
 
 See the [ARTEX investigation fields and KQL](docs/artex-evidence-map.md), [ARTEX replay guide](docs/artex-replay.md), and [Forge S1-S3 reference](docs/incident-lab.md).
 
@@ -86,12 +98,14 @@ Existing `Start-IncidentLab.ps1`, `scripts/Start-LogSeederOpenAI.ps1` and direct
 
 ## Download ARTEX data
 
-Choose **Telemetry → ARTEX / Hugging Face archive**, then **Selected use cases** or **Full Azure Logs archive**.
+Choose **1. Ingest simulated attacks**, then an archived attack case by name, or **ARTEX full attack archive (large upload)**.
 
 1. The menu asks whether you downloaded the data.
 2. **No** displays the [Hugging Face dataset link](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain), explains the access conditions and returns to the menu.
 3. **Yes** asks for the local **Azure Logs directory**. If you downloaded a ZIP, extract it first. Keep its directory structure and the individual `.jsonl.gz` files.
-4. Choose the use cases, optional rule creation. Selected mode includes five-minute context automatically.
+4. Upload the chosen case with five-minute context automatically. After the upload, choose whether to create its matching rules. Yes is remembered for that scenario and workspace. The full archive option includes the six matching evidence sequences so rules can be offered after import.
+
+Forge remembers the latest successful archive upload for each scenario and workspace. Rule-only creation uses that upload automatically and does not upload data again. The replay rule uses the original submission slot for up to one hour, allowing time for the post-upload choice and indexing. An expired or incomplete upload requires a new successful selected upload before rule creation. Advanced CLI callers can use the unique receipt under `.artex-replay/`. The standalone KQL files retain their normal production lookbacks.
 
 The dataset is distributed separately and requires accepting its publisher's access conditions. Its licence is CC BY-NC 4.0. The importer checks the indexed source files before sending data. Its inventory describes the Azure Logs collection used to validate the six bundled rules. Compare the manifest if a later release changes those source files.
 
@@ -107,7 +121,7 @@ All six selected cases use **20 distinct evidence events**. Five-minute context 
 
 The Azure CLI identity needs access to manage workspace tables, DCE/DCR ingestion resources and Sentinel analytics rules. Ingestion requires Monitoring Metrics Publisher on the relevant DCR. Forge deployment assigns that role, so its deployment identity also needs role-assignment permission. Review the [Forge prerequisites](docs/incident-lab.md#prerequisites) and [Logs Ingestion API permissions](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview).
 
-ARTEX receipts are stored under `.artex-replay/`; Forge receipts use `.runs/`. The selected replay retains original source times for investigation. Its closed submission-slot filter is designed for controlled replay and requires further late-arrival handling before adapting it to production connectors. Review the standalone queries and evidence limits before production use.
+ARTEX receipts are stored under `.artex-replay/`; Forge receipts use `.runs/`. The selected replay retains original source times for investigation. Its batch filters, replay deadline and alert deduplication are designed for controlled lab replay. Incident creation remains subject to query matches and Sentinel scheduling. Review the standalone queries and evidence limits before production use.
 
 ## Validation and maintenance
 
@@ -116,6 +130,9 @@ python -m unittest discover -s tests -p test_artex_replay.py
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1
 pwsh -NoProfile -File ./tests/Test-WorkspaceContext.ps1
 pwsh -NoProfile -File ./tests/Test-ForgeOnboarding.ps1
+pwsh -NoProfile -File ./tests/Test-ScenarioWorkflow.ps1
+pwsh -NoProfile -File ./tests/Test-PackTelemetryOnly.ps1
+pwsh -NoProfile -File ./tests/Test-ArchiveWorkflow.ps1
 # Optional local archive checks, with no Azure writes:
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```

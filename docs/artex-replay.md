@@ -1,17 +1,17 @@
 # ARTEX attack chain replay
 
-Choose **ARTEX attack chain** from the PowerShell menu. This option uses Python 3.10 or later and the existing Azure CLI session and workspace configuration. It creates custom tables in the selected workspace. The destination tables expose typed fields such as `DeviceId`, `ProcessUniqueId`, `ActivityDisplayName`, and `EventID` as columns.
+Choose an archived case from **1. Ingest simulated attacks**. Archive replay uses Python 3.10 or later and the existing Azure CLI session and workspace configuration. It creates custom tables in the selected workspace. The destination tables expose typed fields such as `DeviceId`, `ProcessUniqueId`, `ActivityDisplayName`, and `EventID` as columns.
 
-In Sentinel Forge, open **Telemetry → ARTEX / Hugging Face archive**. Choose selected cases or full import, then answer whether you downloaded the data. **No** displays the [Hugging Face dataset page](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain) and returns to the menu. **Yes** asks for the local Azure Logs directory. Sign in to Hugging Face and accept the publisher's access conditions when downloading. Extract an outer ZIP if present and preserve the original directories and individual `.jsonl.gz` files.
+The scenario catalog includes each of the six archive cases by name and a full archive option. After choosing one, answer whether you downloaded the data. **No** displays the [Hugging Face dataset page](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain) and returns to the menu. **Yes** asks for the local Azure Logs directory. Sign in to Hugging Face and accept the publisher's access conditions when downloading. Extract an outer ZIP if present and preserve the original directories and individual `.jsonl.gz` files.
 
 ## Selected evidence
 
-Choose the extracted **Azure Logs** directory and enter the detection numbers separated by commas or choose **all**. The selector checks the source files and stops if required events are absent or ambiguous.
+Choose a case by name and the extracted **Azure Logs** directory. The selector checks the source files and stops if required events are absent or ambiguous. The CLI also supports a comma-separated case selection or `--cases all` for a combined, deduplicated upload.
 
 - The six rules use 22 event references across nine tables. The two Entra correlations share the same grant and credential events, leaving 20 distinct records.
 - Azure stores submission time in <code>TimeGenerated</code> and the original source clock in <code>Timestamp</code>. Rule results report the original event timeline. Source identifiers, entity mappings and selected alert details support investigation.
 - The scheduled queries scope input to the current batch and the relevant scenario windows. Each rule evaluates its correlation over the matching source records, including selected context. The standalone KQL files use the normal scheduled lookback and contain no batch filter.
-- Select rule creation to create or update only the rules for the chosen cases. The queries run every five minutes. Each submission is eligible in the first evaluation after its five-minute UTC time slot closes. This prevents a second evaluation from alerting while the first alert is still being indexed.
+- After a successful menu upload, choose whether to create matching rules. Yes is saved for this scenario and workspace; subsequent uploads automatically create/update its rules. Menu-created rules inspect the completed batch's submission slot for up to one hour, so a delayed answer or indexing delay does not immediately lose the batch. Prior-alert checking suppresses later matches once that alert is searchable. The direct CLI `--rules` option retains its original pre-upload rule creation and first-closed-slot behavior.
 
 See the [event and table map](artex-evidence-map.md) and [exact archived selectors](../detections/artex/archive-evidence.json).
 
@@ -33,7 +33,7 @@ Use the saved batch ID and <code>Timestamp</code> to investigate the timeline. S
 
 Point the menu at the extracted **Azure Logs** folder and type **UPLOAD FULL** to proceed. The file inventory and sizes are checked before Azure writes begin. Records are streamed in bounded batches. If the import stops, check the receipt for accepted rows before uploading again.
 
-Full mode can also run any selected detection tests. When rule creation is selected, the full import finishes first, then the small scoped evidence batch is uploaded and verified independently. It can therefore create the selected incidents using the verified source sequences.
+The full archive menu option imports all archive records and then uploads the six small scoped evidence sequences. It offers matching rule creation after these uploads complete. The CLI can opt into this using `--prepare-rules`, or use `--rules` to create the rules before the scoped evidence is sent.
 
 The archive is distributed separately by Renzon Cruz and Agentic Incident Response. Obtain access and follow the dataset's CC BY-NC 4.0 terms. The repository bundles source selectors, schema metadata and queries. [Dataset and license](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain)
 
@@ -47,6 +47,8 @@ python scripts/Invoke-ArtexReplay.py selected --cases iis-drop-execute,vm-resour
 python scripts/Invoke-ArtexReplay.py selected --cases all --archive 'C:\Datasets\Azure Logs' --context-minutes 5 --preview
 python scripts/Invoke-ArtexReplay.py selected --cases all --archive 'C:\Datasets\Azure Logs' --context-minutes 5 --workspace $workspaceResourceId --rules --wait
 python scripts/Invoke-ArtexReplay.py verify --wait
+# Create rules after a completed upload, using the receipt printed by the menu:
+python scripts/Invoke-ArtexReplay.py rules --state '.artex-replay/<run-guid>.json' --workspace $workspaceResourceId --wait
 python scripts/Invoke-ArtexReplay.py full --archive 'C:\Datasets\Azure Logs' --preview
 ```
 

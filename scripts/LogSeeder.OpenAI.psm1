@@ -404,14 +404,14 @@ function Get-ManualScenarioMap {
 }
 
 function Get-ScenarioTableMap {
-    param([Parameter(Mandatory = $true)]$Scenario)
+    param([Parameter(Mandatory = $true)]$Scenario, [switch]$UseDefaults)
 
     $items = @(
         [pscustomobject]@{ Label = "Use ASIM defaults"; Description = "Recommended low-friction mode. Uses ingestible ASIM normalized tables."; Value = "asim" },
         [pscustomobject]@{ Label = "Manual mapping"; Description = "Choose the destination table and schema for each scenario category."; Value = "manual" }
     )
 
-    $choice = Read-MenuChoice -Title "Scenario Table Mapping" -Items $items -AllowBack
+    $choice = if ($UseDefaults) { [pscustomobject]@{ Value = 'asim' } } else { Read-MenuChoice -Title "Scenario Table Mapping" -Items $items -AllowBack }
     if ($null -eq $choice) { return $null }
 
     if ($choice.Value -eq "manual") {
@@ -1411,6 +1411,10 @@ function Get-LogSeederCatalog {
         [pscustomobject]@{
             Family = 'Generated scenario'
             Name = $scenario.name
+            Id = "scenario:$($file.BaseName)"
+            Description = $scenario.description
+            Engine = 'generated'
+            SourcePath = $file.FullName
             Telemetry = ($scenario.tables.PSObject.Properties.Name -join ', ')
             Detection = 'Optional scenario analytics rule'
         }
@@ -1422,10 +1426,15 @@ function Get-LogSeederCatalog {
         [pscustomobject]@{
             Family = 'ARTEX archive'
             Name = $rule.title
+            Id = "archive:$key"
+            Description = $rule.description
+            Engine = 'archive'
+            SourcePath = $key
             Telemetry = (($evidence.$key.table | Sort-Object -Unique) -join ', ')
             Detection = "$($rule.severity) / detections/artex/$($rule.file)"
         }
     }
 }
 
-Export-ModuleMember -Function Start-LogSeederMenu, Invoke-LogSeederWorkflow, Get-LogSeederCatalog
+. (Join-Path $PSScriptRoot '_UnifiedScenario.ps1')
+Export-ModuleMember -Function Start-LogSeederMenu, Invoke-LogSeederWorkflow, Get-LogSeederCatalog, Invoke-UnifiedGeneratedScenario, Invoke-UnifiedArchiveScenario

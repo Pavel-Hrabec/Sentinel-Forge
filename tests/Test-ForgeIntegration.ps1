@@ -17,15 +17,18 @@ function global:Read-Host {
 function global:az { throw 'Offline integration test attempted an Azure call.' }
 
 function Invoke-MenuCheck {
-    param([string[]]$Answers, [string]$Expected)
+    param([string[]]$Answers, [string]$Expected, [string]$Action = 'Telemetry')
     $global:ForgeTestAnswers.Clear()
     foreach ($answer in $Answers) { $global:ForgeTestAnswers.Enqueue($answer) }
-    $result = (& $launcher -Action Telemetry -ConfigPath $configPath -PreviewOnly 6>&1 | Out-String)
+    $result = (& $launcher -Action $Action -ConfigPath $configPath -PreviewOnly 6>&1 | Out-String)
     if ($result -notmatch [regex]::Escape($Expected)) { throw "Missing expected result: $Expected`n$result" }
     if ($global:ForgeTestAnswers.Count -ne 0) { throw 'The menu did not consume the expected answers.' }
 }
 
 try {
+    $config = Get-Content -LiteralPath (Join-Path $root 'config.example.json') -Raw | ConvertFrom-Json
+    $config.workspaceId = '00000000-0000-0000-0000-000000000003'
+    $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath
     $catalog = & $launcher -Action Catalog | ConvertFrom-Json
     if (@($catalog | Where-Object Family -like 'Forge *').Count -ne 3) { throw 'Missing original Forge packs.' }
     if (@($catalog | Where-Object Family -eq 'ARTEX archive').Count -ne 6) { throw 'Missing ARTEX rules.' }
@@ -34,22 +37,34 @@ try {
     if (@($catalog | Where-Object { $_.Family -eq 'Generated scenario' -and $_.Telemetry -like '*IncidentLab*' }).Count) {
         throw 'Forge pack files were incorrectly discovered as generated scenarios.'
     }
-    Invoke-MenuCheck @('6', '2', 'no', '0') 'https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain'
-    Invoke-MenuCheck @('6', '1', 'no', '0') 'Return to the ARTEX menu'
-    Invoke-MenuCheck @('6', '2', 'yes', (Join-Path $root 'missing-dataset'), '0') 'Choose the downloaded Azure Logs directory'
-
-    $config = Get-Content -LiteralPath (Join-Path $root 'config.example.json') -Raw | ConvertFrom-Json
-    $config.workspaceId = '00000000-0000-0000-0000-000000000003'
-    $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath
+    $module = Get-Module SentinelForge
+    $scenarios = @(& $module { Get-ForgeSimulationCatalog | Sort-Object Name })
+    if ($scenarios.Count -ne 23 -or @($scenarios | Where-Object { -not $_.Description }).Count) {
+        throw 'The combined catalog must describe all 23 scenarios.'
+    }
+    $archiveIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'archive:entra-privileged-new-key-use'))
+    $packIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'pack:S1'))
+    $generatedIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'scenario:brute-force-lateral-movement'))
+    Invoke-MenuCheck @('24', 'no', '0') 'https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain'
+    Invoke-MenuCheck @($archiveIndex, 'no', '0') 'Return to the scenario menu'
+    Invoke-MenuCheck @('24', 'yes', (Join-Path $root 'missing-dataset'), '0') 'Choose the downloaded Azure Logs directory'
+    Invoke-MenuCheck @($packIndex, '0') 'Validation complete. No Azure calls or writes were made.'
+    Invoke-MenuCheck @($generatedIndex, '0') 'Preview mode: command was not executed.'
+    Invoke-MenuCheck @('1', '0', '0') 'Choose a scenario to create its detection rules' -Action Detections
     & (Join-Path $root 'Start-IncidentLab.ps1') -ConfigPath $configPath -Action Validate | Out-Null
     $global:ForgeTestAnswers.Clear()
     foreach ($answer in @('1', '0', '0')) { $global:ForgeTestAnswers.Enqueue($answer) }
     $preview = (& $launcher -ConfigPath $configPath -PreviewOnly 6>&1 | Out-String)
-    if ($preview -notmatch 'Main menu') { throw 'Unified main menu failed.' }
+    if ($preview -notmatch '1\. Ingest simulated attacks' -or
+        $preview -notmatch 'Credential access and audit tampering' -or
+        $preview -notmatch 'OS Credential Dumping \(T1003\)' -or
+        $preview -notmatch 'Accepted upload linked to IIS worker shell execution') {
+        throw 'Main option 1 must list named scenarios from all engines together.'
+    }
 
     if ($ArchivePath) {
-        Invoke-MenuCheck @('6', '1', 'yes', $ArchivePath, 'no', '3', '0') 'Combined selected upload: 30 rows'
-        Invoke-MenuCheck @('6', '2', 'yes', $ArchivePath, 'no', '0') 'FULL ARCHIVE UPLOAD INCURS'
+        Invoke-MenuCheck @($archiveIndex, 'yes', $ArchivePath, '0') 'Combined selected upload: 30 rows'
+        Invoke-MenuCheck @('24', 'yes', $ArchivePath, '0') 'FULL ARCHIVE UPLOAD INCURS'
     }
     Write-Output 'Forge integration checks passed. Download decisions, source catalogs, previews and original packs were verified offline.'
 } finally {

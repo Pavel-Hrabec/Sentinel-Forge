@@ -4,7 +4,7 @@
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
@@ -14,7 +14,7 @@ from uuid import uuid4
 from artex_azure import Azure, DCR_VERSION, batches, custom_details, preflight_code
 from artex_data import (EVIDENCE, FILES, RULES, archive_context_rows, archive_inventory, destination,
                         event_time, iso, logical_table, records_from, select_archive_records,
-                        selected_rows, source_shape)
+                        selected_rows, source_shape, parse_time)
 
 
 def now():
@@ -210,9 +210,39 @@ def verify_state(client, state, state_path, wait):
         time.sleep(40)
 
 
+def create_saved_rules(args, parser):
+    state = json.loads(args.state.read_text(encoding="utf-8"))
+    if args.workspace and args.workspace.casefold() != state["workspace"].casefold():
+        parser.error("Workspace does not match the saved run")
+    if not state.get("selectedUploadComplete"):
+        parser.error("The receipt does not confirm a completed selected-evidence upload. No rules were changed.")
+    available = state.get("selectedCases", {})
+    keys = list(available) if args.cases == "all" else list(dict.fromkeys(item.strip() for item in args.cases.split(",")))
+    if not keys or any(key not in available or key not in RULES for key in keys):
+        parser.error("The requested scenarios are not present in this upload receipt")
+    submitted = parse_time(state.get("selectedSubmittedAt"))
+    if submitted is None:
+        parser.error("The receipt has no valid selected evidence submission time")
+    if args.preview:
+        for key in keys:
+            print("Would create or update", RULES[key]["title"])
+        print("No upload or Azure changes were made.")
+        return
+    if now() >= submitted + timedelta(hours=1):
+        parser.error("This upload is older than the one-hour replay window. Ingest a new selected batch first.")
+    client = Azure(state["workspace"])
+    for key in keys:
+        state["rules"][key] = client.create_rule(key, state["batchId"], set(available[key]),
+                                                 submitted_at=state["selectedSubmittedAt"])
+        save(args.state, state)
+        print("Created or updated", RULES[key]["title"], flush=True)
+    if args.wait:
+        verify_state(client, state, args.state, True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("list", "selected", "full", "verify"))
+    parser.add_argument("mode", choices=("list", "selected", "full", "verify", "rules"))
     parser.add_argument("--cases", default="all", help="Comma-separated detection keys or all")
     parser.add_argument("--archive", type=Path, help="Local Azure Logs data folder")
     parser.add_argument("--context-minutes", type=int, choices=(0, 5),
@@ -220,6 +250,7 @@ def main(argv=None):
     parser.add_argument("--workspace", help="Resource ID of an existing Sentinel workspace")
     parser.add_argument("--existing-dcr", action="append", help="Reuse a DCR in the workspace resource group. Repeat to add capacity.")
     parser.add_argument("--rules", action="store_true", help="Create analytics rules for the selected test cases")
+    parser.add_argument("--prepare-rules", action="store_true", help="Include selected evidence after a full import so rules can be created later")
     parser.add_argument("--preview", action="store_true", help="Show the plan with no Azure changes")
     parser.add_argument("--query-check", action="store_true", help="Run selected positive and negative KQL with inline records only")
     parser.add_argument("--confirm-full", action="store_true", help="Explicit acceptance of full archive ingestion charges")
@@ -232,6 +263,9 @@ def main(argv=None):
         parser.error("--context-minutes requires selected mode with --archive")
     if args.mode == "list":
         print(json.dumps(inventory(), indent=2))
+        return
+    if args.mode == "rules":
+        create_saved_rules(args, parser)
         return
     if args.mode == "verify":
         state = json.loads(args.state.read_text(encoding="utf-8"))
@@ -258,7 +292,7 @@ def main(argv=None):
         if args.query_check:
             parser.error("--query-check is a selected mode operation")
         files = archive_inventory(archive)
-        if not args.rules:
+        if not (args.rules or args.prepare_rules):
             keys = []
     else:
         files = []
@@ -281,7 +315,8 @@ def main(argv=None):
     sources = {source for values in rows.values() for source, _ in values} | set(context)
     routes = make_destinations(client, sources | archive_sources, args.existing_dcr)
     state = {"batchId": batch, "workspace": client.resource_id, "archiveFilesCompleted": 0,
-             "accepted": {}, "uncompressedPayloadBytes": 0, "rules": {}, "selectedTables": sorted(sources)}
+             "accepted": {}, "uncompressedPayloadBytes": 0, "rules": {}, "selectedTables": sorted(sources),
+             "selectedCases": {key: sorted({source for source, _ in rows[key]}) for key in keys}}
     save(args.state, state)
     print(f"Replay batch {batch}. Run receipt: {args.state}", flush=True)
     if full:
@@ -314,6 +349,8 @@ def main(argv=None):
                                 (row | {"TimeGenerated": state["selectedSubmittedAt"]} for row in records),
                                 state, args.state)
         print(f"Accepted {accepted:,} context records into {destination(source)}", flush=True)
+    state["selectedUploadComplete"] = True
+    save(args.state, state)
     if args.wait:
         verify_state(client, state, args.state, True)
 

@@ -233,12 +233,12 @@ class Azure:
         return [dict(zip((col["name"] for col in table["columns"]), row, strict=True))
                 for table in data["tables"] for row in table["rows"]]
 
-    def create_rule(self, key, batch, sources):
+    def create_rule(self, key, batch, sources, submitted_at=None):
         identifier = str(uuid5(NAMESPACE_URL, self.resource_id.lower() + "/artex-logseeder/" + key))
         row = RULES[key]
         name = row["title"]
         path = self.sentinel + "/alertRules/" + identifier + RULE_VERSION
-        code = rule_code(key, batch, sources)
+        code = rule_code(key, batch, sources, submitted_at=submitted_at)
         current = self.arm("GET", path, optional=True)
         if current and current["properties"].get("query") != code:
             time_pattern = re.search(r"ReplayBatchId == '[0-9a-f-]+'", current["properties"].get("query", ""))
@@ -304,7 +304,7 @@ class Azure:
         return found
 
 
-def rule_code(key, batch, sources):
+def rule_code(key, batch, sources, submitted_at=None):
     if not re.fullmatch(r"[0-9a-f-]{36}", batch):
         raise ValueError("Validation batch must be a UUID")
     if not re.fullmatch(r"[a-z0-9-]+", key):
@@ -342,7 +342,17 @@ def rule_code(key, batch, sources):
             f" and ReplayBatchId == '{batch}' and array_index_of(split(ReplayCase, ','), '{key}') >= 0"
             " and ReplayOrigin in ('Archive', 'ArchiveContext')"
             f" | extend {', '.join(projection)};")
-    return "\n".join(let_statements) + "\n" + body.rstrip() + "\n| where priorAlert == 0\n"
+    code = "\n".join(let_statements) + "\n" + body.rstrip() + "\n| where priorAlert == 0\n"
+    if submitted_at is not None:
+        submitted = parse_time(submitted_at)
+        if submitted is None:
+            raise ValueError("Invalid selected evidence submission time")
+        # A rule created after the post-upload prompt must still inspect that upload's slot.
+        # The one-hour deadline prevents this fixed batch from alerting again after dedup expires.
+        stamp = iso(submitted)
+        code = code.replace("bin(now(), 5m)", f"bin(datetime({stamp}), 5m) + 5m", 1)
+        code += f"| where now() < datetime({stamp}) + 1h\n"
+    return code
 
 
 def preflight_code(key, batch, sources, events):

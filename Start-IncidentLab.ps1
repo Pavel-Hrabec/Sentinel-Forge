@@ -9,6 +9,7 @@ param(
     [ValidateSet('User', 'ServicePrincipal')]
     [string]$PrincipalType = 'User',
     [switch]$ForceDeploy,
+    [switch]$SkipDetectionRules,
     [ValidateRange(0, 60)]
     [int]$WaitMinutes = 20
 )
@@ -278,7 +279,7 @@ function Test-PackDeployment {
     return [bool]((Get-Resource $dceId '2022-06-01' -AllowMissing) -and
         (Get-Resource $ids.Table '2023-09-01' -AllowMissing) -and
         (Get-Resource $ids.Dcr '2024-03-11' -AllowMissing) -and
-        (Get-Resource $ids.Rule '2024-03-01' -AllowMissing))
+        ($SkipDetectionRules -or (Get-Resource $ids.Rule '2024-03-01' -AllowMissing)))
 }
 
 function Invoke-BicepDeployment {
@@ -322,7 +323,7 @@ function Deploy-Packs {
     }
     foreach ($pack in $Packs) {
         if ((Test-PackDeployment $pack) -and -not $ForceDeploy) {
-            Write-Output "$($pack.Id): existing table, DCR and rule found; skipping deployment."
+            Write-Output "$($pack.Id): required resources already exist; skipping deployment."
             continue
         }
         $m = $pack.Manifest
@@ -344,9 +345,11 @@ function Deploy-Packs {
         $values.deployRule = $false
         Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-table" $values
         Wait-ForTable $pack
-        $values.deployRule = $true
-        Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-rule" $values
-        Write-Output "$($pack.Id): table, DCR, RBAC and stable Sentinel rule deployed."
+        if (-not $SkipDetectionRules) {
+            $values.deployRule = $true
+            Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-rule" $values
+        }
+        Write-Output "$($pack.Id): required resources deployed."
     }
 }
 
@@ -471,7 +474,7 @@ function Invoke-LabAction {
     foreach ($pack in $selected) {
         Write-Output "KQL: $($pack.Manifest.tableName) | where RunId == '$currentRunId' | order by TimeGenerated asc"
     }
-    if ($WaitMinutes -gt 0) { Wait-ForResults $selected $currentRunId }
+    if ($WaitMinutes -gt 0 -and -not $SkipDetectionRules) { Wait-ForResults $selected $currentRunId }
 }
 
 if ($Action -ne 'Menu') {

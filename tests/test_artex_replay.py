@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,45 @@ BATCH = str(UUID(int=4))
 
 
 class ReplayTests(unittest.TestCase):
+    def test_post_upload_rule_creation_reuses_receipt_without_ingesting(self):
+        key = next(iter(RULES))
+        state = {"workspace": "/test-workspace", "batchId": BATCH, "selectedUploadComplete": True,
+                 "selectedSubmittedAt": iso(NOW), "selectedCases": {key: ["DeviceProcessEvents"]}, "rules": {}}
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "run.json"
+            receipt.write_text(json.dumps(state), encoding="utf-8")
+            client = Mock()
+            client.create_rule.return_value = "rule-id"
+            with patch.object(CLI, 'Azure', return_value=client), patch.object(CLI, 'now', return_value=NOW + timedelta(minutes=12)), \
+                 patch.object(CLI, 'upload_table') as upload, redirect_stdout(io.StringIO()):
+                CLI.main(['rules', '--state', str(receipt), '--workspace', '/test-workspace', '--cases', key])
+                upload.assert_not_called()
+                client.create_rule.assert_called_once_with(key, BATCH, {"DeviceProcessEvents"}, submitted_at=iso(NOW))
+            self.assertEqual(json.loads(receipt.read_text(encoding="utf-8"))["rules"], {key: "rule-id"})
+
+    def test_post_upload_rules_reject_incomplete_wrong_target_and_expired_receipts(self):
+        key = next(iter(RULES))
+        base = {"workspace": "/test-workspace", "batchId": BATCH, "selectedUploadComplete": True,
+                "selectedSubmittedAt": iso(NOW), "selectedCases": {key: ["DeviceProcessEvents"]}, "rules": {}}
+        for update, options in [({"selectedUploadComplete": False}, []), ({}, ['--workspace', '/different-workspace']),
+                                ({"selectedSubmittedAt": iso(NOW - timedelta(hours=2))}, []),
+                                ({}, ['--cases', 'missing-case'])]:
+            with self.subTest(update=update, options=options), tempfile.TemporaryDirectory() as folder:
+                receipt = Path(folder) / "run.json"
+                receipt.write_text(json.dumps(base | update), encoding="utf-8")
+                with patch.object(CLI, 'Azure') as azure, patch.object(CLI, 'now', return_value=NOW), \
+                     redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    CLI.main(['rules', '--state', str(receipt)] + options)
+                azure.assert_not_called()
+
+    def test_post_upload_rule_window_is_anchored_and_expires_before_dedup(self):
+        key = next(iter(RULES))
+        sources = {row['table'] for row in EVIDENCE[key]}
+        code = rule_code(key, BATCH, sources, submitted_at=iso(NOW))
+        self.assertIn(f"let slotEnd = bin(datetime({iso(NOW)}), 5m) + 5m;", code)
+        self.assertIn(f"| where now() < datetime({iso(NOW)}) + 1h", code)
+        self.assertIn("TimeGenerated >= ago(2h)", code)
+
     def test_selected_context_is_default_and_full_import_remains_valid(self):
         for mode, extra, expected in [('selected', [], 5), ('selected', ['--context-minutes', '0'], 0), ('full', [], 0)]:
             with self.subTest(mode=mode, extra=extra), redirect_stdout(io.StringIO()), \
