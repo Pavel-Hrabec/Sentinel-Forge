@@ -1,0 +1,36 @@
+{
+  "iis-drop-execute": [
+    {"table":"DeviceProcessEvents","at":"2026-12-06T19:41:42.6631336Z","match":{"ProcessUniqueId":"1970324836975561"}},
+    {"table":"DeviceFileEvents","at":"2026-12-06T19:41:42.7035559Z","match":{"InitiatingProcessUniqueId":"1970324836975561","FileName":"ps.exe"}},
+    {"table":"DeviceProcessEvents","at":"2026-12-06T19:41:42.7216313Z","match":{"FileName":"ps.exe"}}
+  ],
+  "ca-issuance-pfx": [
+    {"table":"SecurityEvent","at":"2026-12-06T21:00:53.731254Z","match":{"RequestId":"11","EventID":"4886"}},
+    {"table":"SecurityEvent","at":"2026-12-06T21:00:53.765214Z","match":{"RequestId":"11","EventID":"4887"}},
+    {"table":"DeviceFileEvents","at":"2026-12-06T21:00:59.1805052Z"},
+    {"table":"SecurityEvent","at":"2026-12-06T21:02:28.643143Z","match":{"RequestId":"12","EventID":"4886"}},
+    {"table":"SecurityEvent","at":"2026-12-06T21:02:28.702907Z","match":{"RequestId":"12","EventID":"4887"}},
+    {"table":"DeviceFileEvents","at":"2026-12-06T21:02:34.0451263Z"}
+  ],
+  "entra-privileged-new-key-use": [
+    {"table":"AuditLogs","clock":"ActivityDateTime","at":"2026-12-06T23:22:58.879816Z"},
+    {"table":"AuditLogs","clock":"ActivityDateTime","at":"2026-12-06T23:24:43.333444Z"},
+    {"table":"AADServicePrincipalSignInLogs","clock":"CreatedDateTime","at":"2026-12-06T23:25:13.934616Z","match":{"ServicePrincipalCredentialKeyId":"8ad10cf0-3148-437a-8c74-3253132d9f6a"}}
+  ],
+  "vm-resource-export": [
+    {"table":"DeviceInfo","before":"2026-12-06T20:24:53.039901Z","match":{"DeviceId":"be8dd9e5e7076a70d94966b09d6817d1c20a2309","AzureResourceId":"/subscriptions/8dd530e7-ea00-47a8-914d-97e55b939292/resourcegroups/rg-prod-compute/providers/microsoft.compute/virtualmachines/dc01"}},
+    {"table":"AzureActivity","at":"2026-12-06T20:24:53.039901Z","match":{"CorrelationId":"71c8a682-f150-4a5d-9dca-0f208d0df213"}},
+    {"table":"DeviceProcessEvents","at":"2026-12-06T20:25:02.3438693Z","match":{"ProcessUniqueId":"2251799813686843"}},
+    {"table":"DeviceFileEvents","at":"2026-12-06T20:25:13.7783268Z","match":{"InitiatingProcessUniqueId":"2251799813686843","FileName":"ntds.dit"}}
+  ],
+  "iis-upload-execution": [
+    {"table":"MizanUpload","at":"2026-12-06T19:38:50Z","match":{"SavedPath":"/uploads/kyc/cus-777777/g.ashx","Decision":"accepted"}},
+    {"table":"DeviceFileEvents","at":"2026-12-06T19:38:50.6374887Z","match":{"InitiatingProcessUniqueId":"1970324836974751","FileName":"g.ashx"}},
+    {"table":"MizanIIS","at":"2026-12-06T19:39:24Z","match":{"UriStem":"/uploads/kyc/cus-777777/g.ashx","Status":"200"}},
+    {"table":"DeviceProcessEvents","at":"2026-12-06T19:39:29.8194748Z","match":{"InitiatingProcessUniqueId":"1970324836974751","FileName":"cmd.exe"}}
+  ],
+  "entra-privilege-credential": [
+    {"table":"AuditLogs","clock":"ActivityDateTime","at":"2026-12-06T23:22:58.879816Z"},
+    {"table":"AuditLogs","clock":"ActivityDateTime","at":"2026-12-06T23:24:43.333444Z"}
+  ]
+}

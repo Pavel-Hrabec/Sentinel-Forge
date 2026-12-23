@@ -1,0 +1,42 @@
+let evaluationEnd = bin(now() - 10m, 5m);
+let evaluationStart = evaluationEnd - 5m;
+let eventProof = (t:datetime) { t >= evaluationStart and t < evaluationEnd };
+let inventory = DeviceInfo
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1d) and isnotempty(DeviceId) and isnotempty(AzureResourceId)
+| summarize Ids=make_set(tolower(AzureResourceId), 2) by DeviceId
+| where array_length(Ids) == 1
+| project DeviceId, VmResourceId=tostring(Ids[0]);
+let runs = AzureActivity
+| where TimeGenerated >= ago(1h)
+| where OperationNameValue =~ 'MICROSOFT.COMPUTE/VIRTUALMACHINES/RUNCOMMAND/ACTION'
+| where ActivityStatusValue startswith 'Start' and isnotempty(CorrelationId)
+| extend VmResourceId=tolower(coalesce(_ResourceId,ResourceId))
+| where isnotempty(VmResourceId)
+| project VmResourceId, RunAt=TimeGenerated, Caller, CallerIpAddress, OperationNameValue, ActivityStatusValue, CorrelationId;
+let processes = DeviceProcessEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h) and ActionType == 'ProcessCreated' and FileName =~ 'ntdsutil.exe'
+| where ProcessCommandLine has_all ('ifm','create','full')
+| where isnotempty(DeviceId) and isnotempty(ProcessUniqueId)
+| project DeviceId, DeviceName, ProcessAt=todatetime(Timestamp), ExportProcess=ProcessUniqueId,
+          ProcessId, ExportTool=FileName, ParentProcess=InitiatingProcessFileName, AccountName, LogonId;
+let files = DeviceFileEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h) and ActionType == 'FileCreated' and FileName =~ 'ntds.dit'
+| where InitiatingProcessFileName =~ 'ntdsutil.exe' and isnotempty(InitiatingProcessUniqueId)
+| project TimeGenerated, DeviceId, FileAt=todatetime(Timestamp), ExportProcess=InitiatingProcessUniqueId,
+          DatabasePath=FolderPath, FileSize, SHA256, FileReportId=ReportId;
+processes
+| join kind=inner files on DeviceId, ExportProcess
+| where FileAt between (ProcessAt .. ProcessAt + 5m)
+| join kind=inner inventory on DeviceId
+| join kind=inner runs on VmResourceId
+| where ProcessAt between (RunAt .. RunAt + 2m) and FileAt <= RunAt + 5m
+| where eventProof(FileAt)
+| summarize arg_max(RunAt, *) by DeviceId, ExportProcess
+| project TimeGenerated, VmResourceId, DeviceId, DeviceName, Caller, CallerIpAddress, CorrelationId,
+          OperationNameValue, ActivityStatusValue, RunAt, ProcessAt, FileAt, AccountName, LogonId,
+          ParentProcess, ExportTool, ProcessId, ExportProcess, DatabasePath, FileSize, SHA256, FileReportId
+| extend HostName=tostring(split(DeviceName, '.')[0]), DnsDomain=extract(@'^[^.]+\.(.+)$', 1, DeviceName)
+| extend FileName=extract(@'([^\\/]+)$', 1, DatabasePath), Directory=extract(@'^(.*)[\\/]', 1, DatabasePath)

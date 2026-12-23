@@ -1,0 +1,50 @@
+let evaluationEnd = bin(now() - 10m, 5m);
+let evaluationStart = evaluationEnd - 5m;
+let eventProof = (t:datetime) { t >= evaluationStart and t < evaluationEnd };
+// The CA records and endpoint files lack a shared certificate fingerprint.
+let ca = materialize(
+    SecurityEvent
+    | where TimeGenerated >= ago(1h) and EventID in (4886,4887)
+    | project EventID, EventAt=TimeGenerated, CA=tolower(Computer),
+              Requester=tolower(Requester), RequestId=tostring(RequestId), Attributes
+    | where isnotempty(CA) and isnotempty(Requester) and isnotempty(RequestId)
+);
+let requests = ca
+| where EventID == 4886
+| extend ClientHost=tolower(extract(@'(?i)ccm:([a-z0-9._-]+)',1,Attributes))
+| where isnotempty(ClientHost)
+| project CA, Requester, RequestId, RequestAt=EventAt, Host=tostring(split(ClientHost,'.')[0]);
+let issues = ca
+| where EventID == 4887
+| project CA, Requester, RequestId, IssueAt=EventAt;
+let pfx = DeviceFileEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h) and ActionType == 'FileCreated' and FileName endswith '.pfx'
+| where isnotempty(DeviceId) and isnotempty(InitiatingProcessUniqueId) and isnotempty(FolderPath)
+| project TimeGenerated, DeviceId, DeviceName, Host=tolower(tostring(split(DeviceName,'.')[0])),
+          FileAt=todatetime(Timestamp), ContainerPath=FolderPath, SHA256, FileSize,
+          Writer=InitiatingProcessFileName, WriterPID=InitiatingProcessId, WriterAccount=InitiatingProcessAccountName;
+let pairs = materialize(
+    requests
+    | join kind=inner issues on CA, Requester, RequestId
+    | where IssueAt between (RequestAt .. RequestAt + 1m)
+    | summarize arg_min(IssueAt, *) by CA, Requester, RequestId
+    | join kind=inner pfx on Host
+    | where FileAt between (IssueAt .. IssueAt + 30s)
+    | summarize arg_min(FileAt, *) by CA, Requester, RequestId, DeviceId
+);
+pairs
+| join kind=inner (pairs | project CA, Requester, DeviceId, NextRequest=RequestId,
+                                    NextRequestAt=RequestAt, NextIssueAt=IssueAt, NextFile=FileAt, NextPath=ContainerPath,
+                         NextSHA256=SHA256, NextWriter=Writer, NextWriterPID=WriterPID,
+                         NextWriterAccount=WriterAccount, NextIngest=TimeGenerated) on CA, Requester, DeviceId
+| where NextFile > FileAt and NextFile <= FileAt + 5m
+| where NextRequest != RequestId and NextPath !~ ContainerPath and NextRequestAt > IssueAt
+| where eventProof(NextFile)
+| summarize arg_min(NextFile, *) by CA, Requester, DeviceId, RequestId, NextRequest
+| project TimeGenerated=NextIngest, CA, Requester, DeviceName, DeviceId, RequestId, RequestAt, IssueAt,
+          FileAt, ContainerPath, SHA256, Writer, WriterAccount, WriterPID, NextRequest, NextRequestAt,
+          NextIssueAt, NextFile, NextPath, NextSHA256, NextWriter, NextWriterAccount, NextWriterPID
+| extend HostName=tostring(split(DeviceName, '.')[0]), DnsDomain=extract(@'^[^.]+\.(.+)$', 1, DeviceName)
+| extend FileName=extract(@'([^\\/]+)$', 1, ContainerPath), Directory=extract(@'^(.*)[\\/]', 1, ContainerPath)
+| extend SecondFileName=extract(@'([^\\/]+)$', 1, NextPath), SecondDirectory=extract(@'^(.*)[\\/]', 1, NextPath)

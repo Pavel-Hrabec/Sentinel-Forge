@@ -1,91 +1,104 @@
 # Sentinel Forge
 
-Sentinel Forge is a practical lab project connected to [Pavel Hrabec's AI Cybersecurity Academy](https://www.skool.com/ai-cybersecurity-academy/about). The community focuses on hands-on cybersecurity, SIEM, cloud, and AI skills. This tool gives learners repeatable Microsoft Sentinel investigations with evidence they can inspect and query.
+Sentinel Forge is connected to [Pavel Hrabec's AI Cybersecurity Academy](https://www.skool.com/ai-cybersecurity-academy/about). It brings scenario telemetry, archived attack evidence, ingestion tools and their associated Microsoft Sentinel detection rules into one maintained project.
 
-Choose one or more of three bundled analytics rules from a PowerShell menu, replay explicitly synthetic records, and verify the resulting Microsoft Sentinel incidents. This is a standalone project. It does not create a Log Analytics workspace or impersonate native Entra, Exchange, Windows, DevOps, AKS, or Defender telemetry.
+Start the PowerShell menu to choose **Telemetry** or **Detection rules**. Both menus use the same packs, workspace configuration and existing ingestion engines.
 
-The design builds on the scenario-menu idea in [Sentinel LogSeeder OpenAI](https://github.com/Pavel-Hrabec/sentinel-logseeder-openai) and the original [Sentinel LogSeeder](https://github.com/javiersoriano/sentinel-logseeder). No Copilot or AI key is required for the bundled packs. This project has its own ingestion and deployment code.
+## Telemetry options
 
-## Where the telemetry comes from
+| Option | Data available | Related detection options |
+|---|---|---|
+| Forge S1 — identity and mailbox | 7 synthetic records covering MFA, sign-in, consent, forwarding and role changes | One bundled S1 correlation |
+| Forge S2 — server | 4 synthetic records covering credential access, service installation and Security log clearing | One bundled S2 correlation |
+| Forge S3 — platform | 68 synthetic records covering PAT, app credentials, Azure, Key Vault and AKS activity | One bundled S3 correlation |
+| Generated attack scenarios | 14 prebuilt scenarios, including ten generated Atomic technique scenarios, with shared identities and timelines | Optional scenario analytics rule, including rule-only deployment |
+| Supported table samples | Reusable schemas in [schemas/](schemas/) | Use an existing rule that matches the selected schema and activity |
+| JSON or CSV sample | Rows generated from a local example file | Review the inferred schema against your detection query |
+| AI-assisted product/vendor telemetry | Reusable custom schemas using OpenAI or Azure OpenAI | Use generated fields in a corresponding detection |
+| ARTEX selected cases | Original Azure-export records for six verified correlations, with optional ±5-minute context | Create/update the rules for the chosen cases |
+| ARTEX full Azure Logs archive | Import the downloaded Azure Logs source files | Optional matching six-case replay and rule creation after import |
 
-The bundled evidence is derived from **observed logs produced during controlled attack simulations in a DEV environment** in November 2026. It includes sign-in/MFA, application consent, Exchange activity, Windows/Sysmon, DevOps PAT use, Azure activity, Key Vault reads, and AKS audit signals. The export kept only detection-relevant fields, removed original identities and resources, and replaced sensitive IPs. It is not a dump of complete raw logs, and it does not prove that every event was performed by one attacker or in the depicted sequence.
+Forge S1-S3 creates labeled synthetic copies of sanitized DEV observations. ARTEX preserves fields from the downloaded archive in typed `ArtexSeed_*_CL` tables and retains original event times in `Timestamp`. Generated scenarios and table samples use the existing LogSeeder schema and ingestion engine.
 
-Replay assigns new identities, timestamps and a `RunId`, then sends these **synthetic copies** through the Azure Monitor Logs Ingestion API into dedicated custom tables. Three bundled scheduled analytics rules evaluate those tables and can create one Sentinel incident per selected scenario. The tool does not generate live attacks, native product events, or native Defender alerts.
+## Detection rule options
 
-## What is separated
+| Pack | Rules and severity | Telemetry connection |
+|---|---|---|
+| Forge S1-S3 | Three bundled rules | One custom IncidentLab table per pack |
+| ARTEX | IIS executable execution — High | Process and file events |
+| ARTEX | Repeated certificate issuance and PFX creation — Medium | CA security events and endpoint file events |
+| ARTEX | Privileged Entra grant and successful new-key use — High | Audit and service-principal sign-in logs |
+| ARTEX | Azure VM Run Command and directory database export — High | Azure Activity, inventory, process and file events |
+| ARTEX | Accepted script upload and IIS worker shell — Medium | Application upload audit, HTTP requests, process and file events |
+| ARTEX | Permanent Entra admin grant and app credential addition — Medium | Entra audit logs |
+| Generated scenarios | Optional correlation for the chosen scenario | Matching scenario tables and configured identities |
+| Graph hunting candidates | Two manual 30-day queries | Exact new-key authentication followed by resource access or use from two addresses |
 
-| Scenario | Custom table | Required stages | Bundled rows |
-| --- | --- | --- | ---: |
-| S1 identity and mailbox | `IncidentLabS1_CL` | MFA denials, risky sign-in, app consent, mail forwarding, role assignment | 7 |
-| S2 server | `IncidentLabS2_CL` | LSASS access, service installation, Security log clear | 4 |
-| S3 platform | `IncidentLabS3_CL` | PAT use, service-principal secret, Container App write, Key Vault reads, AKS pod exec | 68 |
+Choose **Detection rules → Show the rule-to-telemetry catalog** for exact names, tables and query paths. Forge supports deployment, replay and verification separately. ARTEX rule creation is optional within its archive replay workflow. The [Graph hunting candidates](detections/hunting/) require review against the target environment's baseline.
 
-Each existing lab scenario has one table, one DCR, and one stable scheduled rule. A shared DCE serves all three. Selecting one rule replays only its records; selecting several replays those groups with a common `RunId` while keeping each incident separate. The alert and incident titles include that ID. We do **not** create one table or rule per run. All records are marked `IsSynthetic=true` and retain `SourceTable` only as a description of the original source represented. They are not written into those native tables. No additional detections are bundled.
+See the [ARTEX investigation fields and KQL](docs/artex-evidence-map.md), [ARTEX replay guide](docs/artex-replay.md), and [Forge S1-S3 reference](docs/incident-lab.md).
 
-## Prerequisites
+## Start here
 
-1. Install [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell) (`pwsh`) and [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli). Check them with `pwsh --version` and `az version`. Check Bicep with `az bicep version`; if it is missing, run `az bicep install`. The script requires PowerShell 7 and uses Azure CLI for deployment, authentication, and Log Analytics queries.
-2. Have an **existing Log Analytics workspace with Microsoft Sentinel enabled**. In the Azure portal, open Microsoft Sentinel and add it to your existing workspace if needed; follow [Microsoft's onboarding guide](https://learn.microsoft.com/en-us/azure/sentinel/quickstart-onboard). This tool never creates a workspace. You do not need Entra, Exchange, Windows, DevOps, AKS, or Defender data connectors for the synthetic replay.
-3. Use an Azure identity that can manage a custom table in that workspace, create a DCE and DCR in its resource group, create Sentinel analytics rules, and assign a role on each DCR. Relevant built-in roles are Log Analytics Contributor on the workspace, Contributor on the resource group for DCE/DCR deployment, Microsoft Sentinel Contributor for rules, and User Access Administrator or Role Based Access Control Administrator for the DCR role assignment. Equivalent custom permissions also work. The deployment assigns the signed-in ingestor **Monitoring Metrics Publisher** on each DCR; you need query/incident read access for verification. The default interactive path uses your Azure CLI sign-in and does not need a separate app registration. See [table permissions](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/create-custom-table), [Sentinel roles](https://learn.microsoft.com/en-us/azure/sentinel/roles), and [Logs Ingestion API permissions](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview).
-4. Allow HTTPS access to Azure sign-in, management, Log Analytics query, and the DCE's Logs Ingestion endpoint. Expect small ingestion/retention charges and enabled scheduled rules after deployment.
-
-## First run
-
-The template does not create a workspace. In this development project, the local ignored configuration targets the existing `DEV-Security-Monitoring` workspace. For your own workspace, fill in `config.json` with its subscription ID, tenant ID, resource group, name, and **workspace customer ID**. In the Azure portal the customer ID is the workspace ID on the workspace Overview; you can also retrieve it with `az monitor log-analytics workspace show -g <resource-group> -n <workspace-name> --query customerId -o tsv`.
-
-On your own machine:
+Install PowerShell 7 and Azure CLI. ARTEX additionally requires Python 3.10 or later. OpenAI or Azure OpenAI credentials are needed for AI-assisted generation.
 
 ```powershell
 git clone https://github.com/Pavel-Hrabec/Sentinel-Forge.git
-Set-Location .\Sentinel-Forge
-Copy-Item .\config.example.json .\config.json
-# Edit config.json with your existing workspace IDs and your demo identities/IPs.
-pwsh -NoProfile -File .\Start-IncidentLab.ps1 -Action Validate
+Set-Location Sentinel-Forge
+Copy-Item config.example.json config.json
+# Edit config.json with your existing Sentinel workspace and lab identities.
+az login --tenant <your-tenant-id>
+az account set --subscription <your-subscription-id>
+pwsh -NoProfile -File ./Start-SentinelForge.ps1
 ```
 
-Validation checks all three rule packs **offline**, without Azure calls. After it passes, sign in to the tenant and select the subscription from `config.json`:
+The main menu offers **Telemetry**, **Detection rules** and **Configure workspace**. Configuration creates a local template when needed. Use the same root `config.json` for both engines. An existing `config/workspace.json` remains usable by individual LogSeeder scripts when passed with `-WorkspaceConfig`.
+
+The project targets an existing Log Analytics workspace with Sentinel enabled. Live work in this Development project uses `DEV-Security-Monitoring`. For another environment, configure its workspace before deployment. Forge scenario identities live in `config.json`; the generated-sample identity pool lives in `config/entities.json`.
 
 ```powershell
-$settings = Get-Content .\config.json -Raw | ConvertFrom-Json
-az login --tenant $settings.tenantId
-az account set --subscription $settings.subscriptionId
-pwsh -NoProfile -File .\Start-IncidentLab.ps1
+# Inspect the menu and catalog without Azure changes.
+pwsh -NoProfile -File ./Start-SentinelForge.ps1 -PreviewOnly
+pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Catalog
+pwsh -NoProfile -File ./Start-IncidentLab.ps1 -ConfigPath ./config.json -Action Validate
 ```
 
-Select `1`, `1,3`, `1-3`, `S1,S3`, or `All`; the menu shows each rule's name and its S1/S2/S3 coverage. `config.json` is ignored by Git and must not be committed.
+Existing `Start-IncidentLab.ps1`, `scripts/Start-LogSeederOpenAI.ps1` and direct ingestion commands remain available. The [LogSeeder reference](docs/logseeder-reference.md) covers schemas, AI settings and advanced command-line options. The `setup.ps1` helper creates the shared configuration and supports `-StartMenu`.
 
-Menu actions are **Preview and validate**, **Deploy only**, **Replay only**, **Deploy and replay**, and **Verify an earlier RunId**. Deployment creates the shared DCE once and then, per scenario, the table/DCR/RBAC and rule in two phases so the table can become queryable. Replay sends the bundled records via the Azure Monitor Logs Ingestion API. Verification waits for both the expected row count and an incident whose title contains the RunId. It prints the incident number and link. The script checks subscription, tenant, workspace ARM ID, and customer ID before any Azure write.
+## Download ARTEX data
 
-On a first deployment, Azure resource creation, initial table ingestion, five-minute rule scheduling, and incident synchronization can take several minutes. Use `-WaitMinutes 30` for an unattended first run. Subsequent replays skip healthy deployments, but each selected scenario must be outside its 20-minute alert suppression window. An accepted ingestion POST is not proof of an incident: the script checks both table rows and incident records.
+Choose **Telemetry → ARTEX / Hugging Face archive**, then **Selected use cases** or **Full Azure Logs archive**.
 
-Noninteractive examples:
+1. The menu asks whether you downloaded the data.
+2. **No** displays the [Hugging Face dataset link](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain), explains the access conditions and returns to the menu.
+3. **Yes** asks for the local **Azure Logs directory**. If you downloaded a ZIP, extract it first. Keep its directory structure and the individual `.jsonl.gz` files.
+4. Choose the use cases, optional rule creation and optional five-minute context for selected mode.
+
+The dataset is distributed separately and requires accepting its publisher's access conditions. Its licence is CC BY-NC 4.0. The importer checks the indexed source files before sending data. Its inventory describes the Azure Logs collection used to validate the six bundled rules. Compare the manifest if a later release changes those source files.
+
+### Full import charges
+
+> **FULL AZURE LOGS IMPORT INCURS AZURE LOG ANALYTICS AND SENTINEL CHARGES.**
+>
+> The indexed files occupy approximately **0.97 GB on disk** and expand to **25.97 GB** of source records. A previous full import measured **15.06 GB billable**. Repeated imports incur charges again. The menu requires typing **UPLOAD FULL** before uploading the full archive.
+
+All six selected cases use **20 distinct evidence events**. Five-minute context produces **8,673 rows**, approximately **45.95 MB of JSON before compression**. A verified development run measured approximately **13.98 MB billable**. Actual billing depends on records and workspace configuration. Preview reports the chosen selection before upload.
+
+## Azure permissions and operation
+
+The Azure CLI identity needs access to manage workspace tables, DCE/DCR ingestion resources and Sentinel analytics rules. Ingestion requires Monitoring Metrics Publisher on the relevant DCR. Forge deployment assigns that role, so its deployment identity also needs role-assignment permission. Review the [Forge prerequisites](docs/incident-lab.md#prerequisites) and [Logs Ingestion API permissions](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/logs-ingestion-api-overview).
+
+ARTEX receipts are stored under `.artex-replay/`; Forge receipts use `.runs/`. The selected replay retains original source times for investigation. Its closed submission-slot filter is designed for controlled replay and requires further late-arrival handling before adapting it to production connectors. Review the standalone queries and evidence limits before production use.
+
+## Validation and maintenance
 
 ```powershell
-pwsh -NoProfile -File .\Start-IncidentLab.ps1 -Action Validate -Scenario S1
-pwsh -NoProfile -File .\Start-IncidentLab.ps1 -Action All -Scenario 'S1,S3' -WaitMinutes 30
-pwsh -NoProfile -File .\Start-IncidentLab.ps1 -Action Verify -Scenario S1 -RunId <guid>
+python -m unittest discover -s tests -p test_artex_replay.py
+pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1
+# Optional local archive checks, with no Azure writes:
+pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```
 
-`-Action All` deploys if needed, replays and verifies. `-Action Deploy` changes Azure resources without sending logs. `-Action Replay` requires a previous deployment. `-ForceDeploy` reapplies an edited table, DCR or rule; normal runs skip existing resources. For a service-principal login, use `-PrincipalId <object-id> -PrincipalType ServicePrincipal` and ensure the Azure CLI is signed in as that same principal. `-WaitMinutes 0` sends data without waiting. A preflight check blocks a second replay within the 20-minute rule suppression window, avoiding billable rows with no new incident.
+The original Forge packs were tested in DEV with 7, 4 and 68 rows. The six ARTEX correlations were tested with authentic archive events and required-event removal controls. Their selected replay generated six alerts in the existing development workspace. Full-import source sizes and preview behavior are checked; a complete upload through the consolidated launcher remains a separate billable validation task.
 
-To inspect one incident's evidence, replace the table and RunId:
-
-```kusto
-IncidentLabS1_CL
-| where RunId == '<run-id>' and IsSynthetic == true
-| extend Evidence = parse_json(Details)
-| project TimeGenerated, Stage, SourceTable, Operation, Actor, Host, SourceIp, Target, Evidence
-| order by TimeGenerated asc
-```
-
-## Source IP treatment
-
-The original sanitized bundle removed **all** source IPs, so it could not preserve the attack-side addresses by itself. In this development checkout, ignored `config.json` contains the IPs recovered from controlled DEV test events for the rejected MFA prompts, risky sign-in, and PAT action. These are source IPs of test activity, not a claim that the IPs are inherently malicious. A known local address is kept only in `blockedLocalIps` in that ignored file: validation scans each complete outgoing payload and fails if it appears. Legitimate S1 activity uses the documentation-only address `198.51.100.28`; S2 and non-PAT S3 rows have an empty `SourceIp` because the sanitized source did not retain one. The public `config.example.json` contains only documentation IPs. Set its attack-side IP fields to your own known test/VPN IPs, and list any personal/local IPs under `blockedLocalIps`. Do not infer whether an IP is a VPN from geography alone.
-
-Rule changes require `-Action Deploy -ForceDeploy`. Do not change a pack's table name or rule ID after deployment without a migration plan. Existing incidents are not deleted by this project. The bundled evidence was sanitized from DEV observations in November 2026; it is not proof that one attacker performed all actions or that the original timings formed one chronological sequence. S2's 1102 event shows a cleared Security log, not a stopped Windows Event Log service. S3 does not produce native Defender for Containers alerts. The three lab rules use custom tables and do **not** trigger similarly named native-table analytics rules.
-
-## Cost and safety
-
-This lab uses the **existing** workspace only. Analytics table ingestion/retention and Sentinel scheduled rules may incur charges. Each full replay sends 79 small records. The rules run every five minutes and remain enabled until disabled in Sentinel. Keep this in a development environment. Never delete the entire resource group to remove this project: it contains the pre-existing workspace and unrelated resources.
-
-The bundled S1, S2, and S3 path was tested end to end in an existing DEV Sentinel workspace on 15 November 2026: 7, 4, and 68 rows arrived; all three scheduled rules created separate incidents with one alert each; the blocked local IP appeared in zero replay rows. Your incident numbers will differ.
+Sentinel-Forge is the maintained repository for subsequent updates. Reusable LogSeeder ingestion and schema code was consolidated here from [Sentinel LogSeeder OpenAI](https://github.com/Pavel-Hrabec/sentinel-logseeder-openai), based on [Javier Soriano's Sentinel LogSeeder](https://github.com/javiersoriano/sentinel-logseeder). Original MIT attribution is retained in [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

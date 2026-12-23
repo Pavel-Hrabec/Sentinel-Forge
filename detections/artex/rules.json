@@ -1,0 +1,383 @@
+[
+  {
+    "title": "IIS shell writes and executes matching executable",
+    "file": "iis-drop-execute.kql",
+    "severity": "High",
+    "frequency": "PT5M",
+    "lookback": "PT1H",
+    "evidence_contract": "Requires matching process instance, device, file path and hash.",
+    "description": "An IIS worker launched a shell that wrote an executable. A process then ran the same path and SHA-1 within minutes. This can indicate a second payload on a web server. Check deployment records, the app pool identity, file reputation and child network connections.",
+    "details": [
+      "ShellAccount",
+      "ParentProcess",
+      "Shell",
+      "ShellPID",
+      "ExecutedFile",
+      "Path",
+      "SHA256",
+      "DeviceName",
+      "ShellAt",
+      "DropAt",
+      "ExecutedAt",
+      "ExecutionAccount",
+      "ExecutionPID",
+      "WriteReportId"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Host",
+        "fieldMappings": [
+          {
+            "identifier": "HostName",
+            "columnName": "HostName"
+          },
+          {
+            "identifier": "DnsDomain",
+            "columnName": "DnsDomain"
+          }
+        ]
+      },
+      {
+        "entityType": "File",
+        "fieldMappings": [
+          {
+            "identifier": "Name",
+            "columnName": "FileName"
+          },
+          {
+            "identifier": "Directory",
+            "columnName": "Directory"
+          }
+        ]
+      },
+      {
+        "entityType": "FileHash",
+        "fieldMappings": [
+          {
+            "identifier": "Algorithm",
+            "columnName": "HashAlgorithm"
+          },
+          {
+            "identifier": "Value",
+            "columnName": "SHA256"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Repeated certificate issuance followed by PFX creation",
+    "file": "ca-issuance-pfx.kql",
+    "severity": "Medium",
+    "frequency": "PT5M",
+    "lookback": "PT1H",
+    "evidence_contract": "Requires two distinct matched CA requests and PFX file writes. Timing and host association require investigation.",
+    "description": "Two distinct certificate requests from the same requester were each issued and followed within 30 seconds by a different PFX file on the requesting host. Check the template, subject, requester authorization and writer processes. Compare certificate fingerprints before attributing either file to an issuance. Legitimate enrollment jobs can produce this pattern.",
+    "details": [
+      "CA",
+      "Requester",
+      "DeviceName",
+      "RequestId",
+      "NextRequest",
+      "ContainerPath",
+      "NextPath",
+      "Writer",
+      "WriterAccount",
+      "NextWriter",
+      "IssueAt",
+      "NextIssueAt",
+      "FileAt",
+      "NextFile",
+      "SHA256",
+      "NextSHA256"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Host",
+        "fieldMappings": [
+          {
+            "identifier": "HostName",
+            "columnName": "HostName"
+          },
+          {
+            "identifier": "DnsDomain",
+            "columnName": "DnsDomain"
+          }
+        ]
+      },
+      {
+        "entityType": "File",
+        "fieldMappings": [
+          {
+            "identifier": "Name",
+            "columnName": "FileName"
+          },
+          {
+            "identifier": "Directory",
+            "columnName": "Directory"
+          }
+        ]
+      },
+      {
+        "entityType": "File",
+        "fieldMappings": [
+          {
+            "identifier": "Name",
+            "columnName": "SecondFileName"
+          },
+          {
+            "identifier": "Directory",
+            "columnName": "SecondDirectory"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Privileged Entra grant followed by successful new key use",
+    "file": "entra-privileged-new-key-use.kql",
+    "severity": "High",
+    "frequency": "PT5M",
+    "lookback": "PT1H",
+    "evidence_contract": "Requires the newly added credential key ID on a successful sign-in in the same tenant.",
+    "description": "After a permanent privileged grant and a new application credential, a service principal successfully used that exact key within minutes. Verify the grant recipient, key owner, originating IP and target resource. Review subsequent API activity and compare the sign-in with planned credential rotation.",
+    "details": [
+      "ActorUPN",
+      "ActorId",
+      "Grantee",
+      "Role",
+      "AppName",
+      "AppObject",
+      "KeyId",
+      "CredentialIP",
+      "IPAddress",
+      "AppId",
+      "ServicePrincipalId",
+      "ResourceDisplayName",
+      "GrantAt",
+      "AddedAt",
+      "SignInAt",
+      "SignInCorrelation"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Account",
+        "fieldMappings": [
+          {
+            "identifier": "AadUserId",
+            "columnName": "ActorId"
+          },
+          {
+            "identifier": "AadTenantId",
+            "columnName": "Tenant"
+          }
+        ]
+      },
+      {
+        "entityType": "IP",
+        "fieldMappings": [
+          {
+            "identifier": "Address",
+            "columnName": "IPAddress"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Azure VM Run Command followed by Active Directory database export",
+    "file": "vm-resource-export.kql",
+    "severity": "High",
+    "frequency": "PT5M",
+    "lookback": "P1D",
+    "evidence_contract": "Links Azure and endpoint by VM resource ID and ties the database file to the exact export process.",
+    "description": "An Azure VM Run Command start coincided with a directory database export on that VM. The export process created the database file. Check the caller and source IP against change records, follow the Azure correlation ID to completion and verify backup authorization, process ancestry and file access. Timing alone cannot establish that the cloud operation launched the process.",
+    "details": [
+      "Caller",
+      "CallerIpAddress",
+      "DeviceName",
+      "CorrelationId",
+      "VmResourceId",
+      "ActivityStatusValue",
+      "AccountName",
+      "ParentProcess",
+      "ExportTool",
+      "DatabasePath",
+      "FileSize",
+      "SHA256",
+      "RunAt",
+      "ProcessAt",
+      "FileAt"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Host",
+        "fieldMappings": [
+          {
+            "identifier": "HostName",
+            "columnName": "HostName"
+          },
+          {
+            "identifier": "DnsDomain",
+            "columnName": "DnsDomain"
+          }
+        ]
+      },
+      {
+        "entityType": "IP",
+        "fieldMappings": [
+          {
+            "identifier": "Address",
+            "columnName": "CallerIpAddress"
+          }
+        ]
+      },
+      {
+        "entityType": "AzureResource",
+        "fieldMappings": [
+          {
+            "identifier": "ResourceId",
+            "columnName": "VmResourceId"
+          }
+        ]
+      },
+      {
+        "entityType": "File",
+        "fieldMappings": [
+          {
+            "identifier": "Name",
+            "columnName": "FileName"
+          },
+          {
+            "identifier": "Directory",
+            "columnName": "Directory"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Accepted upload linked to IIS worker shell execution",
+    "file": "iis-upload-execution.kql",
+    "severity": "Medium",
+    "frequency": "PT5M",
+    "lookback": "PT1H",
+    "evidence_contract": "Correlates an accepted server script upload and successful same-path, same-client request with a file creation and shell launch from the same IIS worker process.",
+    "description": "The application accepted a server-side script. The same client requested its path successfully and the IIS worker that wrote the matching hash launched a shell. Investigate both requests, script contents, application identity and worker process tree. Verify the trusted proxy chain and any authorized deployment. The nearest request within ten seconds is shown. Confirm the request-to-process link from traces if the worker handled concurrent requests.",
+    "details": [
+      "ClientIP",
+      "Host",
+      "WebPath",
+      "ScriptPath",
+      "SHA256",
+      "Worker",
+      "Shell",
+      "ShellPID",
+      "AccountName",
+      "Method",
+      "Status",
+      "RequestId",
+      "AcceptedAt",
+      "FileAt",
+      "CandidateRequests"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Host",
+        "fieldMappings": [
+          {
+            "identifier": "HostName",
+            "columnName": "HostName"
+          },
+          {
+            "identifier": "DnsDomain",
+            "columnName": "DnsDomain"
+          }
+        ]
+      },
+      {
+        "entityType": "IP",
+        "fieldMappings": [
+          {
+            "identifier": "Address",
+            "columnName": "ClientIP"
+          }
+        ]
+      },
+      {
+        "entityType": "File",
+        "fieldMappings": [
+          {
+            "identifier": "Name",
+            "columnName": "FileName"
+          },
+          {
+            "identifier": "Directory",
+            "columnName": "Directory"
+          }
+        ]
+      },
+      {
+        "entityType": "FileHash",
+        "fieldMappings": [
+          {
+            "identifier": "Algorithm",
+            "columnName": "HashAlgorithm"
+          },
+          {
+            "identifier": "Value",
+            "columnName": "SHA256"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Permanent Entra admin grant followed by app credential addition",
+    "file": "entra-privilege-credential.kql",
+    "severity": "Medium",
+    "frequency": "PT5M",
+    "lookback": "PT1H",
+    "evidence_contract": "Detects a successful permanent high privilege role grant outside PIM followed within 10 minutes by a verified new application credential key identifier from the same actor and tenant.",
+    "description": "The same actor made a permanent privileged role grant outside PIM and added a new application credential within 10 minutes. This can create persistent access. Verify the grant recipient and approvals, compare the application owner and key rotation schedule, and search service principal sign-ins for the new key.",
+    "details": [
+      "ActorUPN",
+      "ActorId",
+      "Grantee",
+      "GranteeId",
+      "Role",
+      "AppName",
+      "AppObject",
+      "KeyId",
+      "CredentialIP",
+      "GrantAt",
+      "AddedAt",
+      "GrantCorrelation",
+      "CredentialCorrelation"
+    ],
+    "entityMappings": [
+      {
+        "entityType": "Account",
+        "fieldMappings": [
+          {
+            "identifier": "AadUserId",
+            "columnName": "ActorId"
+          },
+          {
+            "identifier": "AadTenantId",
+            "columnName": "Tenant"
+          }
+        ]
+      },
+      {
+        "entityType": "IP",
+        "fieldMappings": [
+          {
+            "identifier": "Address",
+            "columnName": "CredentialIP"
+          }
+        ]
+      }
+    ]
+  }
+]

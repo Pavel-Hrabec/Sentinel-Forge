@@ -2,3 +2,15 @@ config.json
 *.parameters.json
 .runs/
 *.log
+config/workspace.json
+schemas/*.deploy.json
+scenarios/*-runtime.json
+.artex-replay/
+.state/
+__pycache__/
+*.py[cod]
+*.tmp
+*.pem
+*.pfx
+*.key
+node_modules/

@@ -1,0 +1,38 @@
+let evaluationEnd = bin(now() - 10m, 5m);
+let evaluationStart = evaluationEnd - 5m;
+let eventProof = (t:datetime) { t >= evaluationStart and t < evaluationEnd };
+let processes = materialize(
+    DeviceProcessEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+    | where TimeGenerated >= ago(1h) and ActionType == 'ProcessCreated'
+    | project DeviceId, DeviceName, EventAt=todatetime(Timestamp), ProcessUniqueId,
+              AccountName, AccountDomain, ProcessId, InitiatingProcessFileName, FileName, SHA1=tolower(SHA1), Path=tolower(FolderPath), TimeGenerated
+);
+let shells = processes
+| where InitiatingProcessFileName =~ 'w3wp.exe' and FileName in~ ('cmd.exe','powershell.exe','pwsh.exe')
+| where isnotempty(DeviceId) and isnotempty(ProcessUniqueId)
+| project DeviceId, Writer=ProcessUniqueId, ShellAt=EventAt, Shell=FileName, ShellPID=ProcessId,
+          ParentProcess=InitiatingProcessFileName, ShellAccount=strcat(AccountDomain,"\\",AccountName);
+let drops = DeviceFileEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h) and ActionType == 'FileCreated' and FileName endswith '.exe'
+| where isnotempty(DeviceId) and isnotempty(InitiatingProcessUniqueId) and isnotempty(SHA1) and isnotempty(FolderPath)
+| project DeviceId, Writer=InitiatingProcessUniqueId, DropAt=todatetime(Timestamp),
+          SHA1=tolower(SHA1), Path=tolower(FolderPath), SHA256, FileSize, WriteReportId=ReportId;
+let executions = processes
+| where isnotempty(SHA1) and isnotempty(Path)
+| project TimeGenerated, DeviceId, DeviceName, SHA1, Path, ExecutedAt=EventAt, ExecutedFile=FileName,
+          ExecutionAccount=AccountName, ExecutionPID=ProcessId, ExecutionParent=InitiatingProcessFileName;
+shells
+| join kind=inner drops on DeviceId, Writer
+| where DropAt between (ShellAt .. ShellAt + 5m)
+| join kind=inner executions on DeviceId, SHA1, Path
+| where ExecutedAt between (DropAt .. DropAt + 5m) and ExecutedAt <= ShellAt + 10m
+| where eventProof(ExecutedAt)
+| summarize arg_min(ExecutedAt, *) by DeviceId, Writer, SHA1, Path
+| project TimeGenerated, DeviceName, DeviceId, ShellAccount, ParentProcess, Shell, ShellPID, Writer,
+          ShellAt, DropAt, ExecutedAt, ExecutedFile, Path, FileSize, SHA1, SHA256, ExecutionParent,
+          ExecutionAccount, ExecutionPID, WriteReportId
+| extend HostName=tostring(split(DeviceName, '.')[0]), DnsDomain=extract(@'^[^.]+\.(.+)$', 1, DeviceName)
+| extend FileName=extract(@'([^\\/]+)$', 1, Path), Directory=extract(@'^(.*)[\\/]', 1, Path)
+| extend HashAlgorithm="SHA256"

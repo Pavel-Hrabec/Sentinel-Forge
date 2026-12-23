@@ -1,0 +1,54 @@
+let evaluationEnd = bin(now() - 10m, 5m);
+let evaluationStart = evaluationEnd - 5m;
+let eventProof = (t:datetime) { t >= evaluationStart and t < evaluationEnd };
+// Correlate the accepted upload, its HTTP request, and the same IIS worker's file and process events.
+let host_key = (name:string) { trim_end(@'\.', tolower(name)) };
+let client_key = (value:string) {
+    let address = trim(@'\s+', tostring(split(value, ',')[0]));
+    coalesce(extract(@'^((?:\d{1,3}\.){3}\d{1,3}):\d+$', 1, address),
+             extract(@'^\[([a-fA-F0-9:]+)\](?::\d+)?$', 1, address), tolower(address))
+};
+let uploads = ApplicationUploadAudit_CL
+| where TimeGenerated >= ago(1h)
+| where Decision =~ 'accepted' and Ext in~ ('.ashx', '.aspx', '.asmx', '.asp')
+| where SavedPath startswith '/' and isnotempty(Computer)
+| project AcceptedAt=TimeGenerated, RequestId, AcceptedHash=tolower(Sha256), Host=host_key(Computer), WebPath=tolower(SavedPath), ClientIP=client_key(TrustedClientIP)
+| where isnotempty(ClientIP);
+let requests = ApplicationHttpRequests_CL
+| where TimeGenerated >= ago(1h)
+| where toint(Status) between (200 .. 299)
+| project RequestAt=TimeGenerated, Method, Status, UserAgent, TraceId, Host=host_key(Computer), WebPath=tolower(UriStem), ClientIP=client_key(TrustedClientIP);
+let files = DeviceFileEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h)
+| where ActionType == 'FileCreated' and InitiatingProcessFileName =~ 'w3wp.exe'
+| where FileName matches regex @'(?i)\.(aspx|ashx|asmx|asp)$'
+| project FileAt=todatetime(Timestamp), Host=host_key(DeviceName), DeviceId, Worker=InitiatingProcessUniqueId,
+          Leaf=tolower(FileName), SHA256=tolower(SHA256), ScriptPath=FolderPath, FileSize
+| where isnotempty(DeviceId) and isnotempty(Worker);
+let shells = DeviceProcessEvents
+| extend TimeGenerated=column_ifexists('TimeGenerated', todatetime(Timestamp))
+| where TimeGenerated >= ago(1h)
+| where ActionType == 'ProcessCreated' and InitiatingProcessFileName =~ 'w3wp.exe'
+| where FileName in~ ('cmd.exe', 'powershell.exe', 'pwsh.exe')
+| project ShellAt=todatetime(Timestamp), DeviceId, Worker=InitiatingProcessUniqueId, Shell=FileName, ShellPID=ProcessId, ShellInstance=ProcessUniqueId,
+          AccountName, ParentProcess=InitiatingProcessFileName, TimeGenerated
+| where isnotempty(DeviceId) and isnotempty(Worker);
+uploads
+| join kind=inner requests on Host, WebPath, ClientIP
+| where RequestAt between (AcceptedAt .. AcceptedAt + 10m)
+| extend Leaf=tostring(split(WebPath, '/')[-1])
+| join kind=inner files on Host, Leaf
+| where isnotempty(AcceptedHash) and AcceptedHash == SHA256
+| where FileAt between (AcceptedAt - 30s .. RequestAt + 30s)
+| join kind=inner shells on DeviceId, Worker
+| where isnotempty(ShellInstance) and ShellAt between (RequestAt .. RequestAt + 10s)
+| where eventProof(ShellAt)
+// One candidate request per process. Concurrent requests on a shared worker can be ambiguous.
+| summarize CandidateRequests=dcount(TraceId), arg_max(RequestAt, *) by DeviceId, Worker, ShellInstance
+| project TimeGenerated, Host, DeviceId, ClientIP, WebPath, RequestId, TraceId, Method, Status, UserAgent,
+          ScriptPath, FileSize, SHA256, Worker, AccountName, ParentProcess, Shell, ShellPID, ShellInstance, CandidateRequests,
+          AcceptedAt, FileAt, RequestAt, ShellAt
+| extend HostName=tostring(split(Host, '.')[0]), DnsDomain=extract(@'^[^.]+\.(.+)$', 1, Host)
+| extend FileName=extract(@'([^\\/]+)$', 1, ScriptPath), Directory=extract(@'^(.*)[\\/]', 1, ScriptPath)
+| extend HashAlgorithm="SHA256"
