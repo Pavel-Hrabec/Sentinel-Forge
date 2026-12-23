@@ -33,7 +33,6 @@
     { "name": "DnsQueryClass", "type": "int", "values": [1] },
     { "name": "DnsQueryClassName", "type": "string", "values": ["IN"] },
     { "name": "DnsResponseCode", "type": "int", "values": [0, 0, 0, 3, 2, 5, 1] },
-    { "name": "DnsResponseCodeName", "type": "string", "values": ["NOERROR", "NOERROR", "NOERROR", "NXDOMAIN", "SERVFAIL", "REFUSED", "FORMERR"] },
     { "name": "DnsResponseName", "type": "string", "values": ["10.0.1.50", "10.0.2.10", "20.190.151.70", "142.250.80.46", "52.168.112.66", "::1", ""] },
     { "name": "DnsResponseIpCountry", "type": "string", "values": ["", "United States", "United States", "United Kingdom", "Germany"] },
     { "name": "DnsResponseIpCity", "type": "string", "values": ["", "Seattle", "San Francisco", "Redmond", "Ashburn"] },

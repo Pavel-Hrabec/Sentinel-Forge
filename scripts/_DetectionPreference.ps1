@@ -16,7 +16,7 @@ function Request-ScenarioDetection {
     $key = Get-DetectionPreferenceKey $settings
     if ($settings['detectionPreferences'] -and $settings.detectionPreferences[$key] -and
         $settings.detectionPreferences[$key][$ScenarioId] -eq $true) {
-        Write-Host 'Creating matching detection rules using your saved choice for this scenario and workspace.' -ForegroundColor Cyan
+        Write-Host 'Ensuring missing detection rules using your saved choice for this scenario and workspace.' -ForegroundColor Cyan
         return $true
     }
     Write-Host 'Yes also enables automatic rule creation for future uploads of this scenario to this workspace.' -ForegroundColor Cyan

@@ -28,6 +28,10 @@ function Invoke-ForgeScenario {
     }
     Write-Host "`n$($Scenario.Name)" -ForegroundColor Cyan
     Write-Host $Scenario.Description
+    if ($Scenario.PSObject.Properties['RuleNames']) {
+        Write-Host "Matching detections ($($Scenario.RuleCount)):" -ForegroundColor Cyan
+        foreach ($name in $Scenario.RuleNames) { Write-Host "  - $name" }
+    }
     if (-not $DetectionOnly -and -not $PreviewOnly -and $Scenario.Engine -ne 'archive') {
         $answer = Read-Host 'This uploads billable simulated telemetry to the workspace shown above. Continue? [y/N]'
         if ($answer -notmatch '^(y|yes)$') { return }
@@ -44,7 +48,7 @@ function Invoke-ForgeScenario {
                 & $entry -Action All -Scenario $Scenario.SourcePath -ConfigPath $ConfigPath -SkipDetectionRules -WaitMinutes 0
             }
             if ($DetectionOnly -or (Request-ScenarioDetection -WorkspaceConfig $ConfigPath -ScenarioId $Scenario.Id)) {
-                & $entry -Action Deploy -Scenario $Scenario.SourcePath -ConfigPath $ConfigPath
+                & (Join-Path $script:ForgeRoot 'scripts/Invoke-ScenarioDetectionRules.ps1') -ScenarioId $Scenario.Id -WorkspaceConfig $ConfigPath
             }
         }
         'generated' {

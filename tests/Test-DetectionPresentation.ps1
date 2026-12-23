@@ -1,49 +1,44 @@
 Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-$configPath = [IO.Path]::GetTempFileName()
-$global:PresentationDeletes = [Collections.Generic.List[string]]::new()
-$global:PresentationBody = $null
-function global:az {
-    $global:LASTEXITCODE = 0
-    if ($args[0] -ne 'rest') { throw "Unexpected Azure command: $args" }
-    $method = $args[1 + [array]::IndexOf($args, '--method')]
-    switch ($method) {
-        get {
-            return '{"value":[{"name":"Atomic-T1136-Create-Account-old-run","id":"/rules/old-owned","properties":{"displayName":"Atomic T1136 Create Account"}},{"name":"Atomic-T1136-Create-Account-other","id":"/rules/unrelated","properties":{"displayName":"Unrelated detection"}}]}'
-        }
-        delete { $global:PresentationDeletes.Add($args[1 + [array]::IndexOf($args, '--uri')]) }
-        put {
-            $bodyPath = $args[1 + [array]::IndexOf($args, '--body')]
-            $global:PresentationBody = Get-Content -LiteralPath $bodyPath.TrimStart('@') -Raw | ConvertFrom-Json
-        }
-        default { throw "Unexpected REST method: $method" }
-    }
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $root 'scripts/SentinelForge.psm1') -Force
+$scenarios=@(Get-SentinelForgeCatalog | Where-Object Family -ne 'Hunting candidate')
+if($scenarios.Count -ne 23){throw 'Missing scenario packages.'}
+. (Join-Path $root 'scripts/_BehaviorRules.ps1')
+$catalog=Get-BehaviorCatalog
+$rules=@($catalog.rules.PSObject.Properties.Value)
+if($rules.Count -ne 34){throw 'Unexpected independent behavior count.'}
+if(@($rules | Where-Object name -Match '(?i)\b(synthetic|atomic|forge|incident.lab|artex review)\b').Count){throw 'Project labels leaked into rule names.'}
+$server=@(Get-ScenarioBehaviorRules 'pack:S2')
+if($server.Count -ne 4 -or 'sf-lsass-process-access' -notin $server.id -or 'sf-security-log-cleared' -notin $server.id){throw 'Windows behaviors must be separate.'}
+foreach($rule in $rules){
+ $body=New-BehaviorRuleBody $rule
+ $group=$body.properties.incidentConfiguration.groupingConfiguration
+ if(-not $group.enabled -or $group.matchingMethod -ne 'Selected' -or 'RunId' -notin $group.groupByCustomDetails -or 'DisplayName' -notin $group.groupByAlertDetails){throw 'Only repeated alerts for the same behavior and run should share an incident.'}
+ $query=$body.properties.query
+ $exported=Get-Content -LiteralPath (Join-Path $root "detections/behaviors/$($rule.id).kql") -Raw
+ if($exported.Replace("`r`n","`n").Trim() -cne $query.Replace("`r`n","`n").Trim()){throw "Exported KQL is stale: $($rule.id). Run scripts/Export-BehaviorRules.ps1."}
+ if(-not $query.Contains('EvidenceRunId')){throw 'Missing independent replay identity.'}
+ if($rule.bindings[0].scenario.StartsWith('pack:')){
+  $stages=@([regex]::Matches($query,"Stage == '([^']+)'") | ForEach-Object {$_.Groups[1].Value})
+  if($stages.Count -ne 1 -or $stages[0] -ne $rule.bindings[0].stage){throw 'Unrelated native behaviors were combined.'}
+ }
 }
-try {
-    @{ subscriptionId='00000000-0000-0000-0000-000000000002'; tenantId='00000000-0000-0000-0000-000000000001'; workspaceId='00000000-0000-0000-0000-000000000003'; resourceGroup='student-lab'; workspaceName='student-sentinel' } |
-        ConvertTo-Json | Set-Content -LiteralPath $configPath
-    Import-Module (Join-Path $root 'scripts/SentinelForge.psm1') -Force
-    $items = @(Get-SentinelForgeCatalog | Where-Object Family -ne 'Hunting candidate')
-    if ($items.Count -ne 23 -or @($items | Where-Object Name -Match '(?i)\b(synthetic|atomic|forge|incident.lab|artex review)\b').Count) {
-        throw 'Detection titles must describe the behavior without project or generation labels.'
-    }
-    & (Join-Path $root 'scripts/Invoke-ScenarioDetectionRule.ps1') -ScenarioFile (Join-Path $root 'scenarios/generated/atomic-t1136-create-account.json') -WorkspaceConfig $configPath -FreshDemoRun *> $null
-    if ($global:PresentationBody.properties.displayName -ne 'Suspicious user account creation' -or
-        $global:PresentationBody.properties.query -notmatch "DetectionName = @'Suspicious user account creation'") {
-        throw 'Rule and alert presentation did not use the behavioral title.'
-    }
-    if ($global:PresentationDeletes.Count -ne 1 -or $global:PresentationDeletes[0] -notlike '/rules/old-owned*') {
-        throw 'Renaming must clean up only the owned legacy rule without leaving a duplicate.'
-    }
-    $module = Get-Module SentinelForge
-    $catalog = @(& $module { Get-ForgeSimulationCatalog })
-    if (@($catalog | Where-Object Name -Match '(?i)\b(synthetic|atomic|forge|incident.lab|artex review)\b').Count) {
-        throw 'The scenario picker must use the same behavioral names.'
-    }
-    Write-Output 'Behavioral names, stable legacy identity, alert presentation and scoped legacy cleanup passed with mocked Azure.'
-} finally {
-    Remove-Item -LiteralPath $configPath -ErrorAction SilentlyContinue
-    Remove-Item Function:\global:az -ErrorAction SilentlyContinue
-    Remove-Variable PresentationDeletes, PresentationBody -Scope Global -ErrorAction SilentlyContinue
+$one=@(Get-ScenarioBehaviorRules 'scenario:credential-theft-privesc').id
+$two=@(Get-ScenarioBehaviorRules 'scenario:atomic-t1003-os-credential-dumping').id
+if('sf-credential-dumping-process' -notin $one -or 'sf-credential-dumping-process' -notin $two){throw 'Shared behaviors must use one stable resource ID.'}
+Write-Output 'All 34 independent rules have behavioral names, explicit bindings and stable shared identities.'
+
+foreach ($dictionary in @($true,$false)) {
+ $dns=[ordered]@{DnsQueryType='TXT';DnsResponseCodeName='NOERROR'}
+ $registry=[ordered]@{RegistryValueName='DisableAntiSpyware'}
+ if(-not $dictionary){$dns=[pscustomobject]$dns;$registry=[pscustomobject]$registry}
+ $dns=Convert-BehaviorTemplate $dns 'ASimDnsActivityLogs'
+ $registry=Convert-BehaviorTemplate $registry 'ASimRegistryEventLogs'
+ if($dns.DnsQueryType -ne 16 -or $dns.DnsQueryTypeName -ne 'TXT' -or $dns.DnsResponseCode -ne 0 -or $dns.EventResultDetails -ne 'NOERROR'){throw 'DNS aliases must normalize to the actual numeric and named ASIM fields.'}
+ if($registry.RegistryValue -ne 'DisableAntiSpyware'){throw 'Registry aliases must normalize before ingestion and matching.'}
 }
+$dnsRule=Get-ScenarioBehaviorRules 'scenario:data-exfiltration' | Where-Object id -eq 'sf-repeated-txt-dns'
+$dnsQuery=New-BehaviorQuery $dnsRule
+if($dnsQuery.Contains('DnsResponseCodeName') -or -not $dnsQuery.Contains("'DnsQueryType', real(null))) == 16")){throw 'DNS rule must use the real typed columns.'}
+Write-Output 'Registry and DNS aliases normalize consistently for ingestion and query construction.'

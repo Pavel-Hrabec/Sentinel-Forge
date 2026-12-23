@@ -1,0 +1,67 @@
+let priorRuns = SecurityAlert
+| where TimeGenerated > ago(1d) and tostring(ExtendedProperties) contains @'sf-file-encryption'
+| extend Metadata=parse_json(ExtendedProperties)
+| extend Custom=parse_json(tostring(coalesce(Metadata['Custom Details'], Metadata['CustomDetails'])))
+| extend RawRun=Custom['RunId']
+| extend EvidenceRunId=iff(gettype(RawRun) == 'array', tostring(RawRun[0]), tostring(RawRun))
+| where isnotempty(EvidenceRunId) | distinct EvidenceRunId;
+let Lookback = 6h;
+union isfuzzy=true withsource=LogTable
+    ASimFileEventLogs
+| where TimeGenerated > ago(Lookback)
+| where ingestion_time() > ago(15m)
+| where (LogTable == @'ASimFileEventLogs' and tostring(column_ifexists('EventType', '')) in~ (@'FileModified', @'FileRenamed', @'FileCreated') and tostring(column_ifexists('EventResult', '')) =~ @'Success' and tostring(column_ifexists('EventSeverity', '')) =~ @'High' and tostring(column_ifexists('TargetFilePath', '')) in~ (@'C:\Users\Public\Documents\report.docx.encrypted', @'C:\Users\Public\Documents\budget.xlsx.encrypted', @'C:\Users\Public\Desktop\presentation.pptx.encrypted', @'C:\Users\Public\Pictures\photo.jpg.encrypted', @'\\SRV-FILE01\share\finance\Q4-results.xlsx.encrypted', @'\\SRV-FILE01\share\hr\employee-list.csv.encrypted', @'\\SRV-FILE01\share\projects\design.pdf.encrypted', @'C:\Users\Public\Documents\README-DECRYPT.txt') and tostring(column_ifexists('TargetFileName', '')) in~ (@'report.docx.encrypted', @'budget.xlsx.encrypted', @'presentation.pptx.encrypted', @'photo.jpg.encrypted', @'Q4-results.xlsx.encrypted', @'employee-list.csv.encrypted', @'design.pdf.encrypted', @'README-DECRYPT.txt') and tostring(column_ifexists('SrcFilePath', '')) in~ (@'C:\Users\Public\Documents\report.docx', @'C:\Users\Public\Documents\budget.xlsx', @'C:\Users\Public\Desktop\presentation.pptx', @'C:\Users\Public\Pictures\photo.jpg')) or
+    (LogTable == @'ASimFileEventLogs' and tostring(column_ifexists('EventType', '')) in~ (@'FileModified', @'FileRenamed', @'FileCreated') and tostring(column_ifexists('EventResult', '')) =~ @'Success' and tostring(column_ifexists('EventSeverity', '')) =~ @'High' and tostring(column_ifexists('TargetFilePath', '')) in~ (@'D:\\Shares\\Finance\\ledger.xlsx.locked', @'D:\\Shares\\HR\\contract.pdf.crypt') and tostring(column_ifexists('ActingProcessName', '')) in~ (@'rundll32.exe', @'svchost.exe', @'wmiprvse.exe', @'powershell.exe'))
+| extend AccountCandidate = tostring(column_ifexists('TargetUsername', ''))
+| extend AccountCandidate = iff(isempty(AccountCandidate), tostring(column_ifexists('ActorUsername', '')), AccountCandidate)
+| extend AccountCandidate = iff(isempty(AccountCandidate), tostring(column_ifexists('SrcUsername', '')), AccountCandidate)
+| extend AccountCandidate = iff(isempty(AccountCandidate), tostring(column_ifexists('DstUsername', '')), AccountCandidate)
+| extend HostCandidate = tostring(column_ifexists('DvcHostname', ''))
+| extend HostCandidate = iff(isempty(HostCandidate), tostring(column_ifexists('TargetHostname', '')), HostCandidate)
+| extend HostCandidate = iff(isempty(HostCandidate), tostring(column_ifexists('SrcHostname', '')), HostCandidate)
+| extend HostCandidate = iff(isempty(HostCandidate), tostring(column_ifexists('DstHostname', '')), HostCandidate)
+| extend HostCandidate = iff(isempty(HostCandidate), tostring(column_ifexists('DvcFQDN', '')), HostCandidate)
+| extend SrcIpCandidate = tostring(column_ifexists('SrcIpAddr', ''))
+| extend DstIpCandidate = tostring(column_ifexists('DstIpAddr', ''))
+| extend ProcessNameCandidate = tostring(column_ifexists('TargetProcessName', ''))
+| extend ProcessNameCandidate = iff(isempty(ProcessNameCandidate), tostring(column_ifexists('ActingProcessName', '')), ProcessNameCandidate)
+| extend ProcessCommandLineCandidate = tostring(column_ifexists('TargetProcessCommandLine', ''))
+| extend ProcessCommandLineCandidate = iff(isempty(ProcessCommandLineCandidate), tostring(column_ifexists('ActingProcessCommandLine', '')), ProcessCommandLineCandidate)
+| extend ProcessIdCandidate = tostring(column_ifexists('TargetProcessId', ''))
+| extend ProcessCreationCandidate = todatetime(column_ifexists('TargetProcessCreationTime', datetime(null)))
+| extend FilePathCandidate = tostring(column_ifexists('TargetFilePath', ''))
+| extend FileNameCandidate = tostring(column_ifexists('TargetFileName', ''))
+| extend FileNameCandidate = iff(isempty(FileNameCandidate) and isnotempty(FilePathCandidate), extract(@'([^\\\\/]+)$', 1, FilePathCandidate), FileNameCandidate)
+| extend FileDirectoryCandidate = iff(isnotempty(FilePathCandidate), replace_regex(FilePathCandidate, @'[\\\\/][^\\\\/]*$', ''), '')
+| extend DnsCandidate = tostring(column_ifexists('DnsQuery', ''))
+| extend UrlCandidate = tostring(column_ifexists('TargetUrl', ''))
+| extend RegistryKeyCandidate = tostring(column_ifexists('RegistryKey', ''))
+| extend RegistryValueNameCandidate = tostring(column_ifexists('RegistryValue', ''))
+| extend RegistryValueDataCandidate = tostring(column_ifexists('RegistryValueData', ''))
+| extend RegistryHiveShort = extract(@'^(HKLM|HKCU|HKCR|HKU|HKCC)\\\\', 1, RegistryKeyCandidate)
+| extend RegistryHiveCandidate = case(RegistryHiveShort == 'HKLM', 'HKEY_LOCAL_MACHINE', RegistryHiveShort == 'HKCU', 'HKEY_CURRENT_USER', RegistryHiveShort == 'HKCR', 'HKEY_CLASSES_ROOT', RegistryHiveShort == 'HKU', 'HKEY_USERS', RegistryHiveShort == 'HKCC', 'HKEY_CURRENT_CONFIG', '')
+| extend RegistryPathCandidate = extract(@'^(?:HKLM|HKCU|HKCR|HKU|HKCC)\\\\(.+)$', 1, RegistryKeyCandidate)
+| extend RegistryPathCandidate = iff(isempty(RegistryPathCandidate), RegistryKeyCandidate, RegistryPathCandidate)
+| extend SrcBytesValue = tolong(column_ifexists('SrcBytes', 0))
+| extend EvidenceRunId = coalesce(tostring(column_ifexists('RunId', '')), extract(@'^(.*-[0-9]{14})-[0-9]{3}-[0-9]{4}$', 1, tostring(column_ifexists('EventOriginalUid', ''))), strcat('window-', tostring(bin(ingestion_time(), 5m))))
+| summarize EventCount=count(), FirstSeen=min(TimeGenerated), LastSeen=max(TimeGenerated), HighSeverityEvents=countif(tostring(column_ifexists('EventSeverity', '')) =~ 'High'), MediumSeverityEvents=countif(tostring(column_ifexists('EventSeverity', '')) =~ 'Medium'), FailureEvents=countif(tostring(column_ifexists('EventResult', '')) =~ 'Failure'), SuccessEvents=countif(tostring(column_ifexists('EventResult', '')) =~ 'Success'), TotalBytesOut=sum(SrcBytesValue), Tables=make_set(LogTable, 10), Accounts=make_set_if(AccountCandidate, isnotempty(AccountCandidate), 10), Hosts=make_set_if(HostCandidate, isnotempty(HostCandidate), 10), SrcIPs=make_set_if(SrcIpCandidate, isnotempty(SrcIpCandidate), 10), DstIPs=make_set_if(DstIpCandidate, isnotempty(DstIpCandidate), 10), Processes=make_set_if(ProcessNameCandidate, isnotempty(ProcessNameCandidate), 10), ProcessCommands=make_set_if(ProcessCommandLineCandidate, isnotempty(ProcessCommandLineCandidate), 10), ProcessIds=make_set_if(ProcessIdCandidate, isnotempty(ProcessIdCandidate), 10), ProcessTimes=make_set_if(ProcessCreationCandidate, isnotnull(ProcessCreationCandidate), 10), FileNames=make_set_if(FileNameCandidate, isnotempty(FileNameCandidate), 10), FileDirs=make_set_if(FileDirectoryCandidate, isnotempty(FileDirectoryCandidate), 10), DnsQueries=make_set_if(DnsCandidate, isnotempty(DnsCandidate), 10), Urls=make_set_if(UrlCandidate, isnotempty(UrlCandidate), 10), RegistryHives=make_set_if(RegistryHiveCandidate, isnotempty(RegistryHiveCandidate), 10), RegistryKeys=make_set_if(RegistryPathCandidate, isnotempty(RegistryPathCandidate), 10), RegistryValueNames=make_set_if(RegistryValueNameCandidate, isnotempty(RegistryValueNameCandidate), 10), RegistryValueData=make_set_if(RegistryValueDataCandidate, isnotempty(RegistryValueDataCandidate), 10) by EvidenceRunId
+| where EventCount > 0
+| extend DetectionName = @'High-volume file encryption indicators'
+| extend RecommendedActions = @'Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.'
+| extend AccountCustomEntity = tostring(Accounts[0]), HostCustomEntity = tostring(Hosts[0])
+| extend SrcIPCustomEntity = tostring(SrcIPs[0]), DstIPCustomEntity = tostring(DstIPs[0])
+| extend IPCustomEntity = iff(isnotempty(SrcIPCustomEntity), SrcIPCustomEntity, DstIPCustomEntity)
+| extend DNSCustomEntity = tostring(DnsQueries[0]), UrlCustomEntity = tostring(Urls[0])
+| extend FileNameCustomEntity = tostring(FileNames[0]), FileDirCustomEntity = tostring(FileDirs[0])
+| extend ProcessCmdCustomEntity = tostring(ProcessCommands[0]), ProcessIdCustomEntity = tostring(ProcessIds[0]), ProcessTimeCustomEntity = todatetime(ProcessTimes[0])
+| extend RegistryHiveCustomEntity = tostring(RegistryHives[0]), RegistryKeyCustomEntity = tostring(RegistryKeys[0]), RegistryValueCustomEntity = tostring(RegistryValueNames[0]), RegistryDataCustomEntity = tostring(RegistryValueData[0])
+| extend AccountList = iff(array_length(Accounts) == 0, 'n/a', strcat_array(Accounts, ', ')), HostList = iff(array_length(Hosts) == 0, 'n/a', strcat_array(Hosts, ', '))
+| extend SrcIPList = iff(array_length(SrcIPs) == 0, 'n/a', strcat_array(SrcIPs, ', ')), DstIPList = iff(array_length(DstIPs) == 0, 'n/a', strcat_array(DstIPs, ', '))
+| extend ProcessList = iff(array_length(Processes) == 0, 'n/a', strcat_array(Processes, ', ')), ProcessCommandList = iff(array_length(ProcessCommands) == 0, 'n/a', strcat_array(ProcessCommands, ' | '))
+| extend FileList = iff(array_length(FileNames) == 0, 'n/a', strcat_array(FileNames, ', ')), DomainList = iff(array_length(DnsQueries) == 0, 'n/a', strcat_array(DnsQueries, ', '))
+| extend RegistryList = iff(array_length(RegistryKeys) == 0, 'n/a', strcat_array(RegistryKeys, ', ')), TableList = strcat_array(Tables, ', ')
+| extend AlertSummary = strcat(@'A high volume of file changes matches the encryption telemetry. Inspect affected files and processes and determine whether encryption was authorized.', ' Count=', tostring(EventCount), '; firstSeen=', format_datetime(FirstSeen, 'yyyy-MM-dd HH:mm:ss'), ' UTC; lastSeen=', format_datetime(LastSeen, 'yyyy-MM-dd HH:mm:ss'), ' UTC.')
+| extend AlertEvidence = strcat('Accounts: ', AccountList, '; Hosts: ', HostList, '; Source IPs: ', SrcIPList, '; Destination IPs: ', DstIPList, '; Processes: ', ProcessList, '; Commands: ', ProcessCommandList, '; Files: ', FileList, '; DNS: ', DomainList, '; Registry: ', RegistryList, '; Outbound bytes: ', tostring(TotalBytesOut), '; Tables: ', TableList)
+| project TimeGenerated=LastSeen, DetectionName, AlertSummary, AlertEvidence, RecommendedActions, EventCount, FirstSeen, LastSeen, HighSeverityEvents, MediumSeverityEvents, FailureEvents, SuccessEvents, TotalBytesOut, TableList, AccountList, HostList, SrcIPList, DstIPList, ProcessList, ProcessCommandList, FileList, DomainList, RegistryList, AccountCustomEntity, HostCustomEntity, IPCustomEntity, SrcIPCustomEntity, DstIPCustomEntity, DNSCustomEntity, UrlCustomEntity, FileNameCustomEntity, FileDirCustomEntity, ProcessCmdCustomEntity, ProcessIdCustomEntity, ProcessTimeCustomEntity, RegistryHiveCustomEntity, RegistryKeyCustomEntity, RegistryValueCustomEntity, RegistryDataCustomEntity, EvidenceRunId
+| where EventCount >= 50
+| where EvidenceRunId !in (priorRuns)

@@ -12,7 +12,9 @@ Start the PowerShell menu and choose **1. Ingest simulated attacks**. It lists e
 0. Back / exit
 ```
 
-Choose a scenario to prepare its tables and ingest its telemetry. **After a successful upload**, Forge asks **Also create its detection rules?** A **Yes** saves automatic rule creation for that scenario and workspace in your local, Git-ignored `config.json`. Future uploads of the same scenario create/update its matching rules without repeating the question. A **No** leaves the question available for next time. An unsuccessful upload does not proceed to the question or create rules. Existing enabled rules can still match newly uploaded telemetry.
+Choose a scenario to prepare its tables and ingest its telemetry. **After a successful upload**, Forge asks **Also create its detection rules?** Each package maps to independent behavior rules, not one combined incident. For example, the Windows package creates separate LSASS-access, service-installation, local-administrator and Security-log-clearing rules. Only missing definitions are created; existing rules are reused. Repeated alerts from the same rule and upload share an incident; different behaviors stay separate. A **Yes** saves this choice for future uploads of that package to the same workspace. A **No** leaves the question available for next time. An unsuccessful upload does not proceed to rule creation.
+
+See the [complete package-to-detection mapping and KQL](docs/scenario-detection-map.md). The catalog has **34 independent behavior rules plus six archive detections**.
 
 Scenario execution prepares or reuses the Azure ingestion infrastructure: tables, data collection endpoints and data collection rules in an existing Sentinel workspace. It generates or replays telemetry, then optionally creates the associated analytics rules. The current repository does not provision endpoint VMs, networks or application workloads, and it does not execute attack commands on endpoints.
 
@@ -27,16 +29,16 @@ pwsh -NoProfile -File ./Start-IncidentLab.ps1 -Action Deploy -Scenario All
 
 Rule and incident titles describe the observed behavior. Internal scenario keys, telemetry provenance and resource IDs support repeatable replay and verification.
 
-**Detection rules → Create detection rules for a scenario** uses the same named catalog without ingesting telemetry. Generated and archive scenarios reuse the latest successful upload recorded for that workspace, preserving its run identifiers. **Reset automatic rule creation for this workspace** clears saved choices. Preview mode never saves a rule choice. Table samples, file import and AI schema generation are under **Telemetry utilities**; these arbitrary samples have no bundled scenario rule to offer.
+**Detection rules → Create detection rules for a scenario** uses the same named catalog without ingesting telemetry. Generated scenarios require an earlier successful upload to prepare their tables. Their stable behavior rules cover subsequent uploads too. Archive scenarios reuse the latest successful upload recorded for that workspace, preserving its run identifiers. **Reset automatic rule creation for this workspace** clears saved choices. Preview mode never saves a rule choice. Table samples, file import and AI schema generation are under **Telemetry utilities**; these arbitrary samples have no bundled scenario rule to offer.
 
 ## Telemetry options
 
 | Option | Data available | Related detection options |
 |---|---|---|
-| Forge S1 — identity and mailbox | 7 synthetic records covering MFA, sign-in, consent, forwarding and role changes | One bundled S1 correlation |
-| Forge S2 — server | 4 synthetic records covering credential access, service installation and Security log clearing | One bundled S2 correlation |
-| Forge S3 — platform | 68 synthetic records covering PAT, app credentials, Azure, Key Vault and AKS activity | One bundled S3 correlation |
-| Generated attack scenarios | 14 prebuilt scenarios, including ten generated Atomic technique scenarios, with shared identities and timelines | Optional scenario analytics rule, including rule-only deployment |
+| Forge S1 — identity and mailbox | 7 synthetic records covering MFA, sign-in, consent, forwarding and role changes | Five independent rules |
+| Forge S2 — server | 4 synthetic records covering credential access, service installation and Security log clearing | Four independent rules |
+| Forge S3 — platform | 68 synthetic records covering PAT, app credentials, Azure, Key Vault and AKS activity | Five independent rules |
+| Generated attack scenarios | 14 prebuilt scenarios, including ten generated Atomic technique scenarios, with shared identities and timelines | Matching independent behavior rules, including rule-only deployment |
 | Supported table samples | Reusable schemas in [schemas/](schemas/) | Use an existing rule that matches the selected schema and activity |
 | JSON or CSV sample | Rows generated from a local example file | Review the inferred schema against your detection query |
 | AI-assisted product/vendor telemetry | Reusable custom schemas using OpenAI or Azure OpenAI | Use generated fields in a corresponding detection |
@@ -49,14 +51,14 @@ Forge S1-S3 creates labeled synthetic copies of sanitized DEV observations. ARTE
 
 | Pack | Rules and severity | Telemetry connection |
 |---|---|---|
-| Forge S1-S3 | Three bundled rules | One custom IncidentLab table per pack |
+| Forge S1-S3 | Fourteen independent behavior rules | One custom IncidentLab table per pack |
 | ARTEX | IIS executable execution — High | Process and file events |
 | ARTEX | Repeated certificate issuance and PFX creation — Medium | CA security events and endpoint file events |
 | ARTEX | Privileged Entra grant and successful new-key use — High | Audit and service-principal sign-in logs |
 | ARTEX | Azure VM Run Command and directory database export — High | Azure Activity, inventory, process and file events |
 | ARTEX | Accepted script upload and IIS worker shell — Medium | Application upload audit, HTTP requests, process and file events |
 | ARTEX | Permanent Entra admin grant and app credential addition — Medium | Entra audit logs |
-| Generated scenarios | Optional correlation for the chosen scenario | Matching scenario tables and configured identities |
+| Generated scenarios | Independent behavior rules shared across matching scenarios | Matching scenario tables and configured identities |
 | Graph hunting candidates | Two manual 30-day queries | Exact new-key authentication followed by resource access or use from two addresses |
 
 Choose **Detection rules → Show all rules and their telemetry** for exact names, tables and query paths. Original command-line entry points still support deployment, replay and verification separately. The [Graph hunting candidates](detections/hunting/) require review against the target environment's baseline.
@@ -148,11 +150,14 @@ pwsh -NoProfile -File ./tests/Test-PackTelemetryOnly.ps1
 pwsh -NoProfile -File ./tests/Test-ArchiveWorkflow.ps1
 pwsh -NoProfile -File ./tests/Test-ConsoleEndOfInput.ps1
 pwsh -NoProfile -File ./tests/Test-DetectionPresentation.ps1
+pwsh -NoProfile -File ./tests/Test-BehaviorRuleDeployment.ps1
 # Optional local archive checks, with no Azure writes:
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```
 
-Live console validation on 23 December 2026 exercised all **23 named attack scenarios** in Development and verified query matches and incidents for each. The runs created **25 incidents**, including two additional incidents from deliberate repeat tests. Table samples and JSON-file import also ingested successfully using existing authorized routes. The six separate ARTEX case uploads included the default five-minute context: **9,661 visible rows**, **50.76 MB JSON before compression**, and **16.57 MB measured billable data**. Separate uploads overlap in their context records.
+Before the independent-rule split, live console validation on 23 December 2026 exercised all **23 named attack scenarios** in Development and verified query matches and incidents for each. The runs created **25 incidents**, including two additional incidents from deliberate repeat tests. Table samples and JSON-file import also ingested successfully using existing authorized routes. The six separate ARTEX case uploads included the default five-minute context: **9,661 visible rows**, **50.76 MB JSON before compression**, and **16.57 MB measured billable data**. Separate uploads overlap in their context records.
+
+The independent-rule update was then tested through the normal console on all **17 non-archive telemetry packages**. All **34 behavior rules** returned matching evidence and produced linked incidents. For the fourteen original-package rules, isolated controls also confirmed each rule matches its own stage and returns no match when that stage is removed: **28 KQL checks**. Repeat selections reused existing rule resources. A final four-row Windows replay showed **seven alerts in four separate behavior incidents**: repeat alerts were grouped under the matching rule and upload. Nine PowerShell regression suites and fourteen Python tests passed.
 
 The full archive was excluded from this live validation. ARTEX tests reused pre-authorized DCR routes; ingestion permission on a new DCR remains a prerequisite. An additional new custom-table upload encountered HTTP 403 and is not counted as passed. Actual AI generation was not tested because API credentials were not configured. The missing-configuration guidance was checked.
 

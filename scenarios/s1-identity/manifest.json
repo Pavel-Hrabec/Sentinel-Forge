@@ -1,18 +1,23 @@
 {
   "id": "S1",
   "group": "S1",
-  "name": "Suspicious sign-in followed by application consent and mailbox forwarding",
+  "name": "Identity and mailbox activity",
   "description": "MFA rejections and a risky sign-in are associated with application consent, mailbox forwarding and a privileged role assignment. Verify the account activity, consented permissions, forwarding destination and role-change approvals.",
   "tableName": "IncidentLabS1_CL",
-  "ruleId": "f20dd571-9114-44b5-8cca-202611150001",
-  "severity": "High",
   "evidenceFile": "evidence.json",
-  "queryFile": "detection.kql",
   "requiredStages": {
     "MFA_REJECTED": 3,
     "RISKY_SIGNIN": 1,
     "APP_CONSENT": 1,
     "MAIL_FORWARD": 1,
     "PIM_ASSIGNMENT": 1
-  }
+  },
+  "legacyRuleId": "f20dd571-9114-44b5-8cca-202611150001",
+  "ruleKeys": [
+    "mfa-rejections",
+    "risky-signin",
+    "application-consent",
+    "mailbox-forwarding",
+    "privileged-role-activation"
+  ]
 }

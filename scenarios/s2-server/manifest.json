@@ -1,16 +1,21 @@
 {
   "id": "S2",
   "group": "S2",
-  "name": "LSASS access followed by service installation and security log clearing",
-  "description": "LSASS access, service installation and Security log clearing occurred on a host. Investigate the initiating account, process ancestry, installed service and whether these actions were authorized.",
+  "name": "Credential access, services and audit changes",
+  "description": "Local administrator membership changes, LSASS access, service installation and Security log clearing occurred on a host. Investigate the initiating account, process ancestry, installed service and whether these actions were authorized.",
   "tableName": "IncidentLabS2_CL",
-  "ruleId": "f20dd571-9114-44b5-8cca-202611150002",
-  "severity": "High",
   "evidenceFile": "evidence.json",
-  "queryFile": "detection.kql",
   "requiredStages": {
+    "LOCAL_ADMIN_ADDED": 1,
     "LSASS_ACCESS": 1,
     "SERVICE_INSTALL": 1,
     "SECURITY_LOG_CLEARED": 1
-  }
+  },
+  "legacyRuleId": "f20dd571-9114-44b5-8cca-202611150002",
+  "ruleKeys": [
+    "local-admin-membership",
+    "lsass-process-access",
+    "windows-service-installation",
+    "security-log-cleared"
+  ]
 }

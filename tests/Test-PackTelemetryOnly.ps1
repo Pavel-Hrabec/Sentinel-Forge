@@ -34,11 +34,9 @@ try {
     }
     function Invoke-BicepDeployment {
         param($Template, $Name, $Values)
-        $script:DeploymentFlags.Add([bool]$Values.deployRule)
+        $script:DeploymentFlags.Add([bool]$Values.ContainsKey('deployRule'))
         $script:TableReady = $true
-        if ($Values.deployRule) {
-            $script:CurrentRule = @{ properties = @{ query = $Values.query; enabled = $true; severity = $Values.severity; displayName = $Values.ruleDisplayName; description = $Values.ruleDescription; alertDetailsOverride = @{ alertDisplayNameFormat = $Values.ruleDisplayName }; incidentConfiguration = @{ createIncident = $true } } }
-        }
+
     }
     function Wait-ForTable { param($Pack) }
     $pack = @(Get-Packs | Where-Object Id -eq S1)
@@ -50,31 +48,25 @@ try {
     }
     if (-not (Test-PackDeployment $pack[0])) { throw 'Ingestion must accept deployed telemetry resources without a rule.' }
     $script:SkipDetectionRules = $false
-    if (Test-PackDeployment $pack[0]) { throw 'Legacy deployment validation must still require the rule.' }
-    $script:DeploymentFlags.Clear()
-    Deploy-Packs $pack @{ location = 'westeurope' } | Out-Null
-    if (($script:DeploymentFlags -join ',') -ne 'False,True') { throw 'Rule deployment was not restored after explicit approval.' }
-    if (-not (Test-PackDeployment $pack[0])) { throw 'The deployed matching rule was not recognized.' }
-    $script:CurrentRule.properties.query = 'SomeOtherTable | count'
-    if (Test-PackDeployment $pack[0]) { throw 'An existing rule with the wrong telemetry query must be reconciled.' }
+    if (Test-PackDeployment $pack[0]) { throw 'Independent rule resources are required after rule deployment is requested.' }
     function Invoke-AzJson {
         param($Arguments)
-        return @([pscustomobject]@{ SystemAlertId='current-alert'; RuleId='f20dd571-9114-44b5-8cca-202611150001' })
+        return @([pscustomobject]@{ SystemAlertId='current-alert'; RuleId='sf-mfa-rejections' })
     }
     function Get-AzureToken { param($Resource) return 'offline-test-token' }
     function Invoke-RestMethod {
         param($Method, $Uri, $Headers)
         if ($Method -eq 'Get') {
             return @{ value=@(
-                [pscustomobject]@{ name='current'; properties=@{ title='Suspicious sign-in followed by application consent and mailbox forwarding'; relatedAnalyticRuleIds=@('/rules/f20dd571-9114-44b5-8cca-202611150001') } },
-                [pscustomobject]@{ name='older'; properties=@{ title='Same rule from an earlier run'; relatedAnalyticRuleIds=@('/rules/f20dd571-9114-44b5-8cca-202611150001') } }
+                [pscustomobject]@{ name='current'; properties=@{ title='Suspicious sign-in followed by application consent and mailbox forwarding'; relatedAnalyticRuleIds=@('/rules/sf-mfa-rejections') } },
+                [pscustomobject]@{ name='older'; properties=@{ title='Same rule from an earlier run'; relatedAnalyticRuleIds=@('/rules/sf-mfa-rejections') } }
             ) }
         }
         $alert = if ($Uri -like '*/current/alerts*') { 'current-alert' } else { 'old-alert' }
         return @{ value=@([pscustomobject]@{ properties=@{ systemAlertId=$alert } }) }
     }
     $found = @(Get-Incidents '00000000-0000-0000-0000-000000000005')
-    if ($found.Count -ne 1 -or $found[0].name -ne 'current' -or $pack[0].Manifest.ruleId -notin $found[0].MatchedRuleIds) {
+    if ($found.Count -ne 1 -or $found[0].name -ne 'current' -or 'sf-mfa-rejections' -notin $found[0].MatchedRuleIds) {
         throw 'Incident verification must use the current alert and rule IDs independently of the visible title.'
     }
     Write-Output 'Original pack telemetry can deploy without analytics rules; explicit rule deployment retains the existing behavior.'

@@ -36,8 +36,13 @@ function Invoke-UnifiedGeneratedScenario {
             $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $WorkspaceConfig -Encoding utf8
         }
     }
+    $key = "scenario:$([IO.Path]::GetFileNameWithoutExtension($ScenarioFile))"
+    if (-not @(Get-ScenarioBehaviorRules $key -AllowUnmapped).Count) {
+        Write-Host 'No bundled detection rules are mapped to this scenario. Add reviewed definitions to the behavior catalog.' -ForegroundColor Yellow
+        return
+    }
     if ($DetectionOnly -or (Request-ScenarioDetection -WorkspaceConfig $WorkspaceConfig -ScenarioId $ScenarioId -PreviewOnly:$PreviewOnly)) {
-        Invoke-ScenarioDetectionRule -RuntimePath $runtime -WorkspaceConfig $WorkspaceConfig -FreshDemoRun:(-not $DetectionOnly) -PreviewOnly:$PreviewOnly
+        Invoke-LogSeederScript -ScriptPath (Join-Path $script:ModuleRoot 'Invoke-ScenarioDetectionRules.ps1') -Arguments @{ ScenarioId=$key; WorkspaceConfig=$WorkspaceConfig; PreviewOnly=[bool]$PreviewOnly } -PreviewOnly:$false
     }
 }
 

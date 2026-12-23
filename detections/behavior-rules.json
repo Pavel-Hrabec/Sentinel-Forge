@@ -1,0 +1,642 @@
+{
+  "version": 1,
+  "rules": {
+    "mfa-rejections": {
+      "id": "sf-mfa-rejections",
+      "name": "Multiple MFA requests rejected",
+      "severity": "Medium",
+      "description": "Multiple MFA requests were rejected for an account. Check for unwanted prompts, password compromise and user-reported activity.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S1",
+          "stage": "MFA_REJECTED"
+        }
+      ],
+      "minimumEvents": 3
+    },
+    "risky-signin": {
+      "id": "sf-risky-signin",
+      "name": "Successful sign-in with reported identity risk",
+      "severity": "Medium",
+      "description": "A successful sign-in was reported with identity risk. Review the risk reason, source address and authentication details.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S1",
+          "stage": "RISKY_SIGNIN"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "application-consent": {
+      "id": "sf-application-consent",
+      "name": "Application permission consent granted",
+      "severity": "Medium",
+      "description": "An application permission grant was recorded. Review the consenting identity, application owner, granted permissions and approval.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S1",
+          "stage": "APP_CONSENT"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "mailbox-forwarding": {
+      "id": "sf-mailbox-forwarding",
+      "name": "Mailbox forwarding rule changed",
+      "severity": "Medium",
+      "description": "An inbox-rule change associated with forwarding was recorded. Inspect the rule action and destination and confirm the mailbox owner's intent.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S1",
+          "stage": "MAIL_FORWARD"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "privileged-role-activation": {
+      "id": "sf-privileged-role-activation",
+      "name": "Privileged role activated",
+      "severity": "Low",
+      "description": "A privileged role activation completed. This can be authorized administration; review the requested role, identity, approval and expiry.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S1",
+          "stage": "PIM_ASSIGNMENT"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "local-admin-membership": {
+      "id": "sf-local-admin-membership",
+      "name": "Local administrator group membership changed",
+      "severity": "Medium",
+      "description": "A member was added to the local Administrators group. Verify the initiating identity, added account and authorization.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S2",
+          "stage": "LOCAL_ADMIN_ADDED"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "lsass-process-access": {
+      "id": "sf-lsass-process-access",
+      "name": "LSASS process access observed",
+      "severity": "Medium",
+      "description": "Process access to LSASS was observed. Access alone does not prove credential dumping; inspect the source process, access rights and endpoint context.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S2",
+          "stage": "LSASS_ACCESS"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "windows-service-installation": {
+      "id": "sf-windows-service-installation",
+      "name": "Windows service installed",
+      "severity": "Medium",
+      "description": "A Windows service installation was recorded. Inspect the service image, creator, startup configuration and associated process activity.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S2",
+          "stage": "SERVICE_INSTALL"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "security-log-cleared": {
+      "id": "sf-security-log-cleared",
+      "name": "Windows Security log cleared",
+      "severity": "High",
+      "description": "The Windows Security event log was cleared. Verify the initiating account and approved maintenance, then investigate possible evidence removal.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S2",
+          "stage": "SECURITY_LOG_CLEARED"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "devops-pat-use": {
+      "id": "sf-devops-pat-use",
+      "name": "DevOps personal access token used",
+      "severity": "Low",
+      "description": "A DevOps action authenticated with a personal access token. Verify its owner, scope, source and intended operation.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S3",
+          "stage": "PAT_USED"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "application-credential-change": {
+      "id": "sf-application-credential-change",
+      "name": "Application credential changed",
+      "severity": "Medium",
+      "description": "An application credential-management operation was recorded. Verify the credential owner, intended rotation and subsequent application sign-ins.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S3",
+          "stage": "SP_SECRET_ADDED"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "container-app-write": {
+      "id": "sf-container-app-write",
+      "name": "Container application configuration write",
+      "severity": "Low",
+      "description": "A container application write was accepted. Check deployment approval and the operation's completion before concluding that a configuration change took effect.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S3",
+          "stage": "CONTAINER_APP_WRITE"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "key-vault-read-burst": {
+      "id": "sf-key-vault-read-burst",
+      "name": "Burst of Key Vault secret reads",
+      "severity": "Medium",
+      "description": "Repeated Key Vault secret reads were recorded. Confirm the workload identity and deployment context and assess possible secret collection.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S3",
+          "stage": "KEYVAULT_READ_BURST"
+        }
+      ],
+      "minimumEvents": 20
+    },
+    "kubernetes-pod-exec": {
+      "id": "sf-kubernetes-pod-exec",
+      "name": "Command execution requested in Kubernetes pod",
+      "severity": "Medium",
+      "description": "A pod execution operation was recorded. Inspect the initiating identity, pod, namespace and command and validate administrative authorization.",
+      "response": "Validate the initiating identity and change approval, inspect the affected host or resource, and review the surrounding activity.",
+      "bindings": [
+        {
+          "scenario": "pack:S3",
+          "stage": "AKS_POD_EXEC"
+        }
+      ],
+      "minimumEvents": 1
+    },
+    "password-attack": {
+      "id": "sf-password-attack",
+      "name": "Repeated authentication failures with successful account access",
+      "severity": "Medium",
+      "description": "Authentication failures and successful access may indicate password guessing. Review the source, accounts and successful session.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:brute-force-lateral-movement",
+          "phases": [
+            0,
+            1
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1110-brute-force",
+          "phases": [
+            0,
+            1
+          ]
+        }
+      ],
+      "minimumEvents": 10
+    },
+    "rdp-access": {
+      "id": "sf-rdp-access",
+      "name": "RDP network access with remote authentication",
+      "severity": "Medium",
+      "description": "RDP network activity and remote authentication occurred in the same telemetry run. Validate both hosts and the account; this does not establish that the access was unauthorized.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:brute-force-lateral-movement",
+          "phases": [
+            2,
+            3
+          ]
+        }
+      ],
+      "minimumTables": 2
+    },
+    "remote-service-authentication": {
+      "id": "sf-remote-service-authentication",
+      "name": "Remote service authentication",
+      "severity": "Medium",
+      "description": "Remote service authentication was recorded. Verify the source, destination, account and administrative authorization.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1021-remote-services",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    },
+    "discovery-commands": {
+      "id": "sf-discovery-commands",
+      "name": "System and account discovery commands executed",
+      "severity": "Low",
+      "description": "System or account discovery commands were observed. Validate the session owner and surrounding activity.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:brute-force-lateral-movement",
+          "phases": [
+            4
+          ]
+        }
+      ]
+    },
+    "credential-dumping-process": {
+      "id": "sf-credential-dumping-process",
+      "name": "Credential dumping process indicators",
+      "severity": "High",
+      "description": "Process command lines contain credential-access indicators. Inspect ancestry, command arguments, process reputation and any resulting files.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:credential-theft-privesc",
+          "phases": [
+            1
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1003-os-credential-dumping",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    },
+    "credential-file-access": {
+      "id": "sf-credential-file-access",
+      "name": "Sensitive credential file access",
+      "severity": "High",
+      "description": "File access associated with credential material was observed. Validate the file, requesting process and account.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1003-os-credential-dumping",
+          "phases": [
+            1
+          ]
+        }
+      ]
+    },
+    "account-administration": {
+      "id": "sf-account-administration",
+      "name": "User account or administrator group changed",
+      "severity": "Medium",
+      "description": "Account or administrator-group changes were observed. Inspect the account, group and initiating command and verify authorization.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:credential-theft-privesc",
+          "phases": [
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    "service-install-command": {
+      "id": "sf-service-install-command",
+      "name": "Service installation command executed",
+      "severity": "Medium",
+      "description": "A command associated with service installation or configuration was observed. Review the image path, account and service configuration.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:credential-theft-privesc",
+          "phases": [
+            5
+          ]
+        }
+      ]
+    },
+    "sensitive-file-collection": {
+      "id": "sf-sensitive-file-collection",
+      "name": "Sensitive file collection activity",
+      "severity": "Medium",
+      "description": "Multiple file accesses match the collection telemetry. Review the accessed paths, process and user and investigate subsequent staging or transfer.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:data-exfiltration",
+          "phases": [
+            1
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1005-data-from-local-system",
+          "phases": [
+            0
+          ]
+        }
+      ],
+      "minimumEvents": 10
+    },
+    "cloud-resource-enumeration": {
+      "id": "sf-cloud-resource-enumeration",
+      "name": "Directory and cloud resource enumeration",
+      "severity": "Low",
+      "description": "Repeated directory and cloud-resource enumeration was recorded. This may be normal administration; verify the actor and business purpose.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:data-exfiltration",
+          "phases": [
+            0
+          ]
+        }
+      ],
+      "minimumEvents": 10
+    },
+    "outbound-data-transfer": {
+      "id": "sf-outbound-data-transfer",
+      "name": "Large outbound data transfer",
+      "severity": "Medium",
+      "description": "Substantial outbound traffic was recorded. Review the destination, transferred content, account and workload purpose.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:data-exfiltration",
+          "phases": [
+            2
+          ]
+        }
+      ],
+      "minimumBytes": 50000000
+    },
+    "repeated-txt-dns": {
+      "id": "sf-repeated-txt-dns",
+      "name": "Repeated encoded-looking TXT DNS requests",
+      "severity": "Medium",
+      "description": "Repeated TXT queries match the encoded-looking labels in the supplied telemetry. Investigate the client, domain and application before attributing tunneling.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:data-exfiltration",
+          "phases": [
+            3
+          ]
+        }
+      ],
+      "minimumEvents": 10
+    },
+    "script-execution": {
+      "id": "sf-script-execution",
+      "name": "Suspicious command and script interpreter activity",
+      "severity": "Medium",
+      "description": "Command or scripting-interpreter activity contains execution indicators. Inspect the complete command, parent process and script content.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:ransomware-deployment",
+          "phases": [
+            1
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1059-command-and-scripting-interpreter",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    },
+    "recovery-tampering": {
+      "id": "sf-recovery-tampering",
+      "name": "Recovery and shadow-copy deletion commands",
+      "severity": "High",
+      "description": "Commands associated with deleting or disabling recovery were observed. Verify approved maintenance and inspect the executing process.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:ransomware-deployment",
+          "phases": [
+            2
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1486-data-encrypted-for-impact",
+          "phases": [
+            1
+          ]
+        }
+      ]
+    },
+    "file-encryption": {
+      "id": "sf-file-encryption",
+      "name": "High-volume file encryption indicators",
+      "severity": "High",
+      "description": "A high volume of file changes matches the encryption telemetry. Inspect affected files and processes and determine whether encryption was authorized.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:ransomware-deployment",
+          "phases": [
+            3
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1486-data-encrypted-for-impact",
+          "phases": [
+            0
+          ]
+        }
+      ],
+      "minimumEvents": 50
+    },
+    "security-registry-change": {
+      "id": "sf-security-registry-change",
+      "name": "Security-sensitive registry changes",
+      "severity": "Medium",
+      "description": "Registry changes affect persistence or security-sensitive settings. Inspect the exact key, value, process and change approval.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:ransomware-deployment",
+          "phases": [
+            4
+          ]
+        },
+        {
+          "scenario": "scenario:atomic-t1547-boot-or-logon-autostart-execution",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    },
+    "remote-account-use": {
+      "id": "sf-remote-account-use",
+      "name": "Potential misuse of valid account credentials",
+      "severity": "Medium",
+      "description": "Authentication activity matches the supplied account-misuse telemetry. Verify the source, account and session; a successful sign-in alone does not prove compromise.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1078-valid-accounts",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    },
+    "scheduled-task-change": {
+      "id": "sf-scheduled-task-change",
+      "name": "Scheduled task creation and configuration changes",
+      "severity": "Medium",
+      "description": "Scheduled-task creation or related configuration changes were observed. Inspect the task action, creator and referenced executable.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1053-scheduled-taskjob",
+          "phases": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "logon-autostart": {
+      "id": "sf-logon-autostart",
+      "name": "Process execution from logon autostart",
+      "severity": "Medium",
+      "description": "Process activity matches the logon-autostart telemetry. Validate the executable, parent process and startup configuration.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1547-boot-or-logon-autostart-execution",
+          "phases": [
+            1
+          ]
+        }
+      ]
+    },
+    "account-created": {
+      "id": "sf-account-created",
+      "name": "Suspicious user account creation",
+      "severity": "Medium",
+      "description": "Account creation or related account changes were observed. Review the initiating identity, account properties, group membership and approval.",
+      "response": "Inspect the event details and involved identities and hosts, validate the business purpose, and investigate related activity before containment.",
+      "bindings": [
+        {
+          "scenario": "scenario:atomic-t1136-create-account",
+          "phases": [
+            0
+          ]
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "pack:S1": [
+      "mfa-rejections",
+      "risky-signin",
+      "application-consent",
+      "mailbox-forwarding",
+      "privileged-role-activation"
+    ],
+    "pack:S2": [
+      "local-admin-membership",
+      "lsass-process-access",
+      "windows-service-installation",
+      "security-log-cleared"
+    ],
+    "pack:S3": [
+      "devops-pat-use",
+      "application-credential-change",
+      "container-app-write",
+      "key-vault-read-burst",
+      "kubernetes-pod-exec"
+    ],
+    "scenario:brute-force-lateral-movement": [
+      "password-attack",
+      "rdp-access",
+      "discovery-commands"
+    ],
+    "scenario:atomic-t1110-brute-force": [
+      "password-attack"
+    ],
+    "scenario:atomic-t1021-remote-services": [
+      "remote-service-authentication"
+    ],
+    "scenario:credential-theft-privesc": [
+      "credential-dumping-process",
+      "account-administration",
+      "service-install-command"
+    ],
+    "scenario:atomic-t1003-os-credential-dumping": [
+      "credential-dumping-process",
+      "credential-file-access"
+    ],
+    "scenario:data-exfiltration": [
+      "sensitive-file-collection",
+      "cloud-resource-enumeration",
+      "outbound-data-transfer",
+      "repeated-txt-dns"
+    ],
+    "scenario:atomic-t1005-data-from-local-system": [
+      "sensitive-file-collection"
+    ],
+    "scenario:ransomware-deployment": [
+      "script-execution",
+      "recovery-tampering",
+      "file-encryption",
+      "security-registry-change"
+    ],
+    "scenario:atomic-t1059-command-and-scripting-interpreter": [
+      "script-execution"
+    ],
+    "scenario:atomic-t1486-data-encrypted-for-impact": [
+      "recovery-tampering",
+      "file-encryption"
+    ],
+    "scenario:atomic-t1547-boot-or-logon-autostart-execution": [
+      "security-registry-change",
+      "logon-autostart"
+    ],
+    "scenario:atomic-t1078-valid-accounts": [
+      "remote-account-use"
+    ],
+    "scenario:atomic-t1053-scheduled-taskjob": [
+      "scheduled-task-change"
+    ],
+    "scenario:atomic-t1136-create-account": [
+      "account-created"
+    ]
+  },
+  "contextOnlyPhases": {
+    "scenario:credential-theft-privesc": [
+      0,
+      4
+    ],
+    "scenario:ransomware-deployment": [
+      0
+    ]
+  },
+  "notes": "These rules validate supplied telemetry schemas. Production false-positive rates are not established. Ordinary sign-ins remain investigation context."
+}

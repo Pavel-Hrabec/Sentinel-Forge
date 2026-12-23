@@ -76,29 +76,16 @@ The launcher writes a generated runtime scenario to `scenarios/*-openai-runtime.
 Those files are ignored by git. Prebuilt scenarios always use the original
 upstream row and event counts.
 
-Scenario actions include detection-rule creation. The launcher can create or
-update a Microsoft Sentinel scheduled analytics rule for the selected runtime
-scenario. The rule uses KQL generated from the scenario phase templates and has
-incident creation enabled.
+Scenario actions create the independent behavior rules mapped in the [rule catalog](scenario-detection-map.md). A selected telemetry package can create several rules, and shared definitions use stable IDs. Only missing rules are created by default; existing rules and tuning are preserved.
 
-By default, generated scenario rules run every 5 minutes and look back 6 hours.
-Suppression is enabled and incident grouping is disabled. When the user answers
-`y` to the analytics-rule prompt after `Deploy and ingest`, the launcher creates
-a fresh run-specific rule resource ID and removes older rules for the same
-scenario. Repeat runs can create a new incident without repeatedly creating
-incidents every 5 minutes while matching logs remain in the lookback window.
-Runtime scenario events are stamped with a run-scoped `EventOriginalUid`, and
-the generated rule filters on that prefix so retained rows from older demos do
-not get summarized into the new alert.
-Rule and incident names use operational SOC-style detection names, without
-adding the repository/tool name, AI wording, or synthetic-data wording. Rules
-also include alert detail overrides, custom details, and entity mappings for
-the fields available in the scenario logs.
+Generated behavior rules run every five minutes with a six-hour event lookback and a recent-ingestion filter. Each upload has a run identity. Indexed alerts exclude already reported runs, while grouping by rule, display name and RunId keeps repeated alerts for the same behavior and upload in one incident. Different use cases stay separate. Rule-wide suppression is disabled.
+
+Rule and incident names describe the observed behavior. Query results and custom details include available identity, host, command, file, registry and network evidence with investigation guidance. These replay detections need source-field and logic review before production use.
 
 Useful actions:
 
-- `Deploy and ingest`: creates/reuses ingestion resources, sends scenario rows, and asks whether to create an incident-generating Sentinel rule.
-- `Create detection rule`: creates or updates the stable Sentinel rule only, without sending logs.
+- `Deploy and ingest`: creates/reuses ingestion resources, sends scenario rows, and asks whether to create its independent incident-generating Sentinel rules.
+- `Create detection rules`: creates missing independent definitions without sending logs.
 - `Ingest only`: sends logs using existing `schemas/*.deploy.json` metadata and can refresh stale DCE/DCR metadata if Azure reports that the saved endpoint no longer matches the DCR.
 - `Preview command only`: prints the deploy-and-ingest command without Azure changes.
 

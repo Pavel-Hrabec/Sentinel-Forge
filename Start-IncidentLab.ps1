@@ -27,6 +27,7 @@ foreach ($key in $defaults.entities.Keys) {
     if (-not $config.entities.ContainsKey($key)) { $config.entities[$key] = $defaults.entities[$key] }
 }
 . (Join-Path $PSScriptRoot 'scripts/_WorkspaceContext.ps1')
+. (Join-Path $PSScriptRoot 'scripts/_BehaviorRules.ps1')
 $offlineContext = Resolve-WorkspaceContext -ConfigPath $ConfigPath -Offline
 $config.workspaceId = $offlineContext.WorkspaceId
 foreach ($key in @('user', 'workstation', 'server', 'cluster', 'mfaAttackIp', 'riskyAttackIp', 'patAttackIp', 'redactedLegitimateIp', 'mailSink')) {
@@ -97,7 +98,7 @@ function Get-Packs {
     if ($packs.Count -eq 0) { throw 'No scenario packs were found.' }
     if (@($packs.Id | Select-Object -Unique).Count -ne $packs.Count) { throw 'Scenario IDs must be unique.' }
     if (@($packs.Manifest.tableName | Select-Object -Unique).Count -ne $packs.Count) { throw 'Scenario table names must be unique.' }
-    if (@($packs.Manifest.ruleId | Select-Object -Unique).Count -ne $packs.Count) { throw 'Scenario rule IDs must be unique.' }
+    if (@($packs.Manifest.legacyRuleId | Select-Object -Unique).Count -ne $packs.Count) { throw 'Scenario rule IDs must be unique.' }
     return @($packs | Sort-Object @{ Expression = { $_.Manifest.group } }, @{ Expression = { $_.Manifest.name } })
 }
 
@@ -130,35 +131,6 @@ function Resolve-SelectedPacks {
     }
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     return @($selected | Where-Object { $seen.Add($_.Id) })
-}
-
-function Get-PackQuery {
-    param($Pack)
-    if ($Pack.Manifest.queryFile) {
-        return (Get-Content -LiteralPath (Get-PackFile $Pack 'queryFile') -Raw).Trim()
-    }
-    $aggregates = [System.Collections.Generic.List[string]]::new()
-    $conditions = [System.Collections.Generic.List[string]]::new()
-    $index = 0
-    foreach ($stage in @($Pack.Manifest.requiredStages.Keys | Sort-Object)) {
-        if ($stage -cnotmatch '^[A-Z][A-Z0-9_]{1,63}$') { throw "$($Pack.Id): invalid stage name $stage." }
-        $index++
-        $aggregates.Add("Stage$($index)Count=countif(Stage == '$stage')")
-        $conditions.Add("Stage$($index)Count >= $([int]$Pack.Manifest.requiredStages[$stage])")
-    }
-    if ($aggregates.Count -eq 0) { throw "$($Pack.Id): requiredStages must not be empty." }
-    $table = [string]$Pack.Manifest.tableName
-    $scenarioId = $Pack.Id
-    $summary = $aggregates -join ', '
-    $predicate = $conditions -join ' and '
-    return @"
-$table
-| where TimeGenerated > ago(1h) and ingestion_time() > ago(20m)
-| where IsSynthetic == true and Scenario == '$scenarioId'
-| summarize StartTime=min(TimeGenerated), EndTime=max(TimeGenerated), Events=count(), Stages=make_set(Stage), $summary, Actor=take_any(Actor), Host=take_any(Host), SourceIp=take_any(SourceIp) by RunId
-| where $predicate
-| project TimeGenerated=EndTime, StartTime, EndTime, RunId, Events, Stages, Actor, Host, SourceIp
-"@
 }
 
 function Get-PackFile {
@@ -231,20 +203,16 @@ function Assert-Pack {
     if ([string]$m.group -notin @('S1', 'S2', 'S3')) { throw "$($Pack.Id): group must be S1, S2, or S3." }
     if ([string]$m.tableName -cnotmatch '^[A-Za-z][A-Za-z0-9_]*_CL$') { throw "$($Pack.Id): invalid custom table name." }
     $guid = [guid]::Empty
-    if (-not [guid]::TryParse([string]$m.ruleId, [ref]$guid)) { throw "$($Pack.Id): invalid rule ID." }
+    if (-not [guid]::TryParse([string]$m.legacyRuleId, [ref]$guid)) { throw "$($Pack.Id): invalid rule ID." }
     if ([string]::IsNullOrWhiteSpace([string]$m.name) -or [string]::IsNullOrWhiteSpace([string]$m.description)) {
         throw "$($Pack.Id): name and description are required."
     }
-    if ([string]$m.severity -notin @('High', 'Medium', 'Low', 'Informational')) { throw "$($Pack.Id): invalid severity." }
-    $query = (Get-PackQuery $Pack).Trim()
-    if (-not $query.StartsWith([string]$m.tableName + "`n") -and -not $query.StartsWith([string]$m.tableName + "`r`n")) {
-        throw "$($Pack.Id): detection query must start with its own table name."
-    }
-    if ($query -notmatch '\bRunId\b' -or $query -notmatch 'IsSynthetic') {
-        throw "$($Pack.Id): detection must filter synthetic rows and group by RunId."
-    }
-    foreach ($stage in $m.requiredStages.Keys) {
-        if (-not $query.Contains("'$stage'")) { throw "$($Pack.Id): detection query does not mention required stage $stage." }
+    $behaviorRules = @(Get-ScenarioBehaviorRules "pack:$($Pack.Id)")
+    if (@(Compare-Object @($m.ruleKeys) @($behaviorRules.Key)).Count) { throw 'Pack rule keys differ from the behavior catalog.' }
+    foreach ($rule in $behaviorRules) {
+        if ($rule.severity -notin @('High','Medium','Low','Informational')) { throw 'Invalid behavior severity.' }
+        $query = New-BehaviorQuery $rule
+        if (-not $query.Contains($m.tableName) -or -not $query.Contains('EvidenceRunId')) { throw 'Invalid behavior query.' }
     }
     $events = @(New-Events $Pack ([guid]::NewGuid().ToString()))
     Write-Output "$($Pack.Id): $($m.name) | $($m.tableName) | $($events.Count) rows | $($m.requiredStages.Count) required stages"
@@ -269,7 +237,7 @@ function Get-PackResourceIds {
     return @{
         Table = "$target/tables/$($Pack.Manifest.tableName)"
         Dcr = "$group/providers/Microsoft.Insights/dataCollectionRules/sentinel-incident-lab-$id-dcr"
-        Rule = "$target/providers/Microsoft.SecurityInsights/alertRules/$($Pack.Manifest.ruleId)"
+        Rule = "$target/providers/Microsoft.SecurityInsights/alertRules/$($Pack.Manifest.legacyRuleId)"
     }
 }
 
@@ -280,14 +248,11 @@ function Test-PackDeployment {
         (Get-Resource $ids.Table '2023-09-01' -AllowMissing) -and
         (Get-Resource $ids.Dcr '2024-03-11' -AllowMissing))
     if (-not $ingestionReady -or $SkipDetectionRules) { return $ingestionReady }
-    $rule = Get-Resource $ids.Rule '2024-03-01' -AllowMissing
-    if (-not $rule) { return $false }
-    $expectedQuery = (Get-PackQuery $Pack).Trim().Replace([string][char]13, '')
-    $actualQuery = ([string]$rule.properties.query).Trim().Replace([string][char]13, '')
-    return [bool]($actualQuery -ceq $expectedQuery -and $rule.properties.enabled -and
-        $rule.properties.incidentConfiguration.createIncident -and $rule.properties.severity -eq $Pack.Manifest.severity -and
-        $rule.properties.displayName -ceq $Pack.Manifest.name -and $rule.properties.description -ceq $Pack.Manifest.description -and
-        $rule.properties.alertDetailsOverride.alertDisplayNameFormat -ceq $Pack.Manifest.name)
+    foreach ($rule in @(Get-ScenarioBehaviorRules "pack:$($Pack.Id)")) {
+        $id = "$workspaceResourceId/providers/Microsoft.SecurityInsights/alertRules/$($rule.id)"
+        if (-not (Get-Resource $id '2025-09-01' -AllowMissing)) { return $false }
+    }
+    return $true
 }
 
 function Invoke-BicepDeployment {
@@ -330,34 +295,27 @@ function Deploy-Packs {
         Write-Output "Shared endpoint deployed: $($config.dceName)"
     }
     foreach ($pack in $Packs) {
-        if ((Test-PackDeployment $pack) -and -not $ForceDeploy) {
-            Write-Output "$($pack.Id): required resources already exist; skipping deployment."
-            continue
-        }
-        $m = $pack.Manifest
-        $query = (Get-PackQuery $pack).Trim()
-        $values = @{
-            workspaceName = $config.workspaceName
-            location = $Workspace.location
-            dceName = $config.dceName
-            scenarioId = $pack.Id
-            tableName = $m.tableName
-            ruleId = $m.ruleId
-            ruleDisplayName = [string]$m.name
-            ruleDescription = [string]$m.description
-            severity = $m.severity
-            query = $query
-            ingestorPrincipalId = $PrincipalId
-            ingestorPrincipalType = $PrincipalType
-        }
-        $values.deployRule = $false
-        Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-table" $values
-        Wait-ForTable $pack
+        $previousSkip = $SkipDetectionRules
+        try { $script:SkipDetectionRules = $true; $ingestionReady = Test-PackDeployment $pack }
+        finally { $script:SkipDetectionRules = $previousSkip }
+        if (-not $ingestionReady -or $ForceDeploy) {
+            $m = $pack.Manifest
+            $values = @{
+                workspaceName = $config.workspaceName
+                location = $Workspace.location
+                dceName = $config.dceName
+                scenarioId = $pack.Id
+                tableName = $m.tableName
+                ingestorPrincipalId = $PrincipalId
+                ingestorPrincipalType = $PrincipalType
+            }
+            Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-table" $values
+            Wait-ForTable $pack
+            Write-Output "$($pack.Id): ingestion resources deployed."
+        } else { Write-Output "$($pack.Id): required ingestion resources already exist." }
         if (-not $SkipDetectionRules) {
-            $values.deployRule = $true
-            Invoke-BicepDeployment 'scenario.bicep' "incident-lab-$($pack.Id.ToLowerInvariant())-rule" $values
+            & (Join-Path $PSScriptRoot 'scripts/Invoke-ScenarioDetectionRules.ps1') -ScenarioId "pack:$($pack.Id)" -WorkspaceConfig $ConfigPath -UpdateExisting:$ForceDeploy
         }
-        Write-Output "$($pack.Id): required resources deployed."
     }
 }
 
@@ -384,17 +342,6 @@ function Submit-Pack {
             $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
             if ($attempt -eq 8 -or $status -ne 403) { throw }
             Start-Sleep -Seconds 30
-        }
-    }
-}
-
-function Assert-ReplayWindow {
-    param([object[]]$Packs)
-    foreach ($pack in $Packs) {
-        $query = "$($pack.Manifest.tableName) | where IsSynthetic == true and ingestion_time() > ago(20m) | summarize RecentRuns=dcount(RunId)"
-        $rows = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceId, '--analytics-query', $query, '--timespan', 'P1D', '-o', 'json'))
-        if ($rows.Count -gt 0 -and [int]$rows[0].RecentRuns -gt 0) {
-            throw "$($pack.Id): a recent replay is still inside the rule's 20-minute suppression window. Wait before ingesting again. No new rows were sent."
         }
     }
 }
@@ -454,13 +401,15 @@ function Wait-ForResults {
         foreach ($pack in $Packs) {
             $expected = @(New-Events $pack $CurrentRunId).Count
             $actual = Get-LogCount $pack $CurrentRunId
-            $matches = @($incidents | Where-Object { $pack.Manifest.ruleId -in $_.MatchedRuleIds })
-            Write-Output "$($pack.Id): $actual/$expected rows; $($matches.Count) incident(s)."
-            if ($actual -lt $expected -or $matches.Count -eq 0) { $complete = $false }
+            $rules = @(Get-ScenarioBehaviorRules "pack:$($pack.Id)")
+            $matches = @($incidents | Where-Object { $found = $_.MatchedRuleIds; @($rules.id | Where-Object { $_ -in $found }).Count })
+            $triggered = @($rules | Where-Object { $id=$_.id; @($matches | Where-Object { $id -in $_.MatchedRuleIds }).Count }).Count
+            Write-Output "$($pack.Id): $actual/$expected rows; $triggered/$($rules.Count) independent rules with incidents."
+            if ($actual -lt $expected -or $triggered -lt $rules.Count) { $complete = $false }
             foreach ($incident in $matches) {
                 Write-Output "  Incident #$($incident.properties.incidentNumber): https://portal.azure.com/#resource$($incident.id)"
             }
-            if ($matches.Count -gt 1) { Write-Warning "$($pack.Id): duplicate incidents for run $CurrentRunId." }
+
         }
         if ($complete) { return }
         if ([datetime]::UtcNow -ge $deadline) { break }
@@ -477,9 +426,11 @@ function Invoke-LabAction {
     if ($SelectedAction -eq 'Validate') {
         foreach ($pack in $selected) {
             $ids = Get-PackResourceIds $pack
-            Write-Output "Rule: $($pack.Manifest.name) | $($ids.Rule)"
+            foreach ($rule in @(Get-ScenarioBehaviorRules "pack:$($pack.Id)")) {
+                Write-Output "Rule: $($rule.name) | $($rule.id)"
+                Write-Output (New-BehaviorQuery $rule)
+            }
             Write-Output "DCR: $($ids.Dcr)"
-            Write-Output "Detection KQL:`n$((Get-PackQuery $pack).Trim())"
         }
         Write-Output 'Validation complete. No Azure calls or writes were made.'
         return
@@ -500,7 +451,6 @@ function Invoke-LabAction {
         Wait-ForResults $selected $RunId
         return
     }
-    Assert-ReplayWindow $selected
     $currentRunId = [guid]::NewGuid().ToString()
     Write-Output "RunId: $currentRunId"
     foreach ($pack in $selected) { Submit-Pack $pack $currentRunId }

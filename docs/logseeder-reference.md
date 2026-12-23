@@ -139,12 +139,11 @@ Do not commit API keys, tokens, or local workspace config files.
 
 **ARTEX attack chain** runs selected evidence or imports the complete Azure Logs archive. Selected mode requires the local archive and uses 20 distinct events for six detections. You can include five minutes of surrounding activity on both sides of each episode. Choose separately whether to create the corresponding incident-generating Sentinel rules. The full import is billable and requires explicit confirmation. See the [ARTEX replay guide](artex-replay.md).
 
-When you run `setup.ps1 -StartMenu` or `scripts/Start-LogSeederOpenAI.ps1`, you
-get a numbered menu.
+The unified entry point is `Start-SentinelForge.ps1` (also launched by `setup.ps1 -StartMenu`); see the [README](../README.md). The older `scripts/Start-LogSeederOpenAI.ps1` entry point retains these engine-specific menu options.
 
 | Option | What it does | Needs AI? | Good for |
 |---|---|---:|---|
-| Run prebuilt attack scenario | Lets you choose a scenario from `scenarios/`, maps it to supported ASIM tables, deploys resources, optionally ingests correlated attack data, and can create a Sentinel analytics rule for the scenario. | No | First demo, Sentinel detections, training data |
+| Run prebuilt attack scenario | Lets you choose a scenario from `scenarios/`, maps it to supported ASIM tables, deploys resources, optionally ingests correlated attack data, and can create its missing independent behavior rules. | No | First demo, Sentinel detections, training data |
 | Ingest sample data into a table | Uses an existing schema from `schemas/` and generates rows for one table. | No | Quick table validation |
 | Generate product/vendor logs with AI | Uses OpenAI or Azure OpenAI to create a reusable schema, then optionally deploys and ingests sample rows. | Yes | New custom log source demos |
 | Ingest JSON/CSV sample file | Infers a schema from a local sample file and ingests generated rows using values from that file. | No | Turning real-looking samples into Sentinel test data |
@@ -155,8 +154,8 @@ Most ingestion paths then ask for an action:
 
 | Action | What happens |
 |---|---|
-| Deploy and ingest | Creates/reuses Azure ingestion resources and sends synthetic log rows. The menu asks whether to create an incident-generating analytics rule as part of this run. This can create Azure/Sentinel ingestion cost. |
-| Create detection rule | Creates or updates the stable Sentinel analytics rule only. It does not deploy ingestion resources or send logs. |
+| Deploy and ingest | Creates/reuses Azure ingestion resources and sends synthetic log rows. The menu asks whether to create its independent incident-generating analytics rules. This can create Azure/Sentinel ingestion cost. |
+| Create detection rules | Creates missing independent behavior rules and preserves existing definitions. It does not deploy ingestion resources or send logs. |
 | Deploy only | Creates/reuses DCE, DCR, table resources, and deployment metadata, but sends no log data. |
 | Ingest only | Uses existing `schemas/*.deploy.json` metadata to send log data without redeploying. If the saved DCE endpoint is stale, the script tries to refresh the metadata from the DCR and retry. |
 | Preview command only | Prints the underlying command and makes no Azure changes. Recommended before a first run. |
@@ -182,8 +181,7 @@ Then choose:
 4. `Preview command only`
 
 Review the command. If it looks correct, run the same path again and choose
-`Deploy and ingest`. When the menu asks `Create analytics rule and incident
-after ingestion?`, answer `y`.
+`Deploy and ingest`. When the menu asks `Create matching analytics rules after ingestion?`, answer `y`.
 
 Prebuilt scenarios use the original upstream scenario size. The script shows a
 cost guard before any billable ingestion.
@@ -192,7 +190,7 @@ cost guard before any billable ingestion.
 
 The main tested path is the prebuilt scenario workflow. It is designed so a
 beginner can choose numbered options and still get a complete Sentinel demo:
-synthetic logs, an analytics rule, and a Sentinel incident.
+scenario telemetry and its separate behavior rules and incidents.
 
 Run:
 
@@ -206,7 +204,7 @@ Then choose:
 2. Pick a built-in scenario, for example `brute-force-lateral-movement`
 3. `Use ASIM defaults`
 4. `Deploy and ingest`
-5. Answer `y` when asked `Create analytics rule and incident after ingestion?`
+5. Answer `y` when asked `Create matching analytics rules after ingestion?`
 6. Confirm the billable ingestion guard
 7. Confirm the detection rule guard
 
@@ -217,40 +215,31 @@ The launcher then performs these steps in order:
 3. Writes a local runtime file in `scenarios/*-openai-runtime.json`.
 4. Creates or reuses the DCE, DCRs, and destination tables.
 5. Ingests the scenario rows into Log Analytics / Sentinel.
-6. Creates a fresh run-specific Microsoft Sentinel scheduled analytics rule for that scenario.
-7. The analytics rule creates an incident when the generated KQL matches the
+6. Creates the missing independent Microsoft Sentinel rules mapped to that scenario, using stable resource IDs.
+7. Each behavior rule creates an incident when its generated KQL matches the
    ingested scenario logs.
 
 The menu waits for the ingestion script to finish before creating the detection
 rule. If deployment or ingestion fails, the menu stops instead of continuing
 with a partial run.
 
-For repeat demos, answering `y` to the analytics-rule prompt after `Deploy and
-ingest` uses a run-specific rule resource ID and removes older enabled rules for
-the same scenario. Suppression is enabled and incident grouping is disabled, so
-a fresh run can create a new incident without repeatedly creating incidents
-every 5 minutes while the logs remain in the 6-hour lookback window. Runtime
-scenario events are stamped with a run-scoped `EventOriginalUid`, and the
-generated detection query filters on that value so retained rows from older
-demos do not get summarized into the new alert.
+For repeat demos, the same independent rules remain installed. Their stable IDs are shared across packages that contain the same behavior. New uploads have their own run identity, so they can create new incidents without replacing rule resources. Existing definitions and manual tuning are preserved. Deliberate updates require the explicit `-UpdateExisting` option.
+
 
 The workspace resolver first uses direct lookup when `workspaceName`,
 `subscriptionId`, and `resourceGroup` are present in `config/workspace.json`.
 This avoids broad subscription discovery problems in beginner environments.
 
-The full path has been tested with these built-in scenarios:
+The four broader generated packages map to separate behavior rules:
 
-| Scenario | Rule / incident name | Default tables |
-|---|---|---|
-| `brute-force-lateral-movement` | `RDP brute force followed by lateral movement` | `ASimAuthenticationEventLogs`, `ASimNetworkSessionLogs`, `ASimProcessEventLogs` |
-| `credential-theft-privesc` | `LSASS credential dumping and account creation` | `ASimAuthenticationEventLogs`, `ASimProcessEventLogs`, `ASimUserManagementActivityLogs` |
-| `data-exfiltration` | `Sensitive data collection and exfiltration` | `ASimAuditEventLogs`, `ASimFileEventLogs`, `ASimNetworkSessionLogs`, `ASimDnsActivityLogs` |
-| `ransomware-deployment` | `Ransomware behavior with file encryption` | `ASimAuthenticationEventLogs`, `ASimProcessEventLogs`, `ASimFileEventLogs`, `ASimRegistryEventLogs` |
+| Scenario | Independent rules | Default tables |
+|---|---:|---|
+| `brute-force-lateral-movement` | 3 | Authentication, network session and process |
+| `credential-theft-privesc` | 3 | Process and user management; successful sign-ins remain context |
+| `data-exfiltration` | 4 | Audit, file, network session and DNS |
+| `ransomware-deployment` | 4 | Process, file and registry; successful sign-ins remain context |
 
-Generated analytics rule and incident names use operational detection names.
-They do not add `LogSeeder`, `AI`, or `synthetic` wording. Full runs append a
-timestamp to the underlying Azure resource name so Sentinel treats each run as a
-fresh rule and can create a fresh incident.
+The ten technique packages reuse matching behavior definitions. See the [complete rule mapping and KQL](scenario-detection-map.md). Names describe the observed activity and use stable resource IDs.
 
 ## Example: Run A Prebuilt Scenario
 
@@ -262,7 +251,7 @@ What it does:
 - Creates a runtime scenario file in `scenarios/*-openai-runtime.json`.
 - Deploys or reuses DCE/DCR/table resources.
 - Ingests correlated synthetic events.
-- Optionally creates a Sentinel scheduled analytics rule with incident creation enabled.
+- Optionally creates the missing independent Sentinel behavior rules with incident creation enabled.
 - Prints KQL for Sentinel Logs.
 
 Example destination tables:
@@ -271,23 +260,11 @@ Example destination tables:
 - `ASimNetworkSessionLogs`
 - `ASimProcessEventLogs`
 
-The detection rule is generated from the selected scenario's phase templates.
-For example, a brute-force scenario rule looks for the authentication,
-network-session, and process-event patterns described in that scenario rather
-than simply alerting on every row in those tables.
+Each rule is generated from only its mapped behavior phases. Selecting a whole package does not require every phase to occur before LSASS access, log clearing, forwarding or another independent behavior can alert.
 
-Scenario detection rules run every 5 minutes, look back 6 hours by default, and
-create Microsoft Sentinel incidents when matching logs are found. Suppression is
-enabled and incident grouping is disabled. Full demo runs create a fresh
-run-specific rule resource ID and clean up older rules for the same
-scenario, so repeat demos are visible without generating an incident storm. The
-rule query is also scoped to the current runtime scenario's `EventOriginalUid`
-prefix, which keeps the alert evidence focused on the current run even when
-older demo rows are still retained in Log Analytics.
-Generated analytics rules include SOC-style descriptions, alert detail
-overrides, custom details, and entity mappings for accounts, hosts, IPs, DNS,
-URLs, files, processes, and registry artifacts when those values exist in the
-scenario logs.
+Behavior rules run every five minutes with a six-hour event lookback and a recent-ingestion filter. They group evidence by upload identity and exclude runs already represented in an indexed alert. Overlapping scheduled evaluations can create repeat alerts before that index is visible; incident grouping matches the same rule, display name and RunId. Different behaviors and uploads remain separate. Rule-wide suppression is disabled.
+
+Alerts include the available accounts, hosts, addresses, commands, files, DNS and registry evidence plus investigation guidance in query results and custom details. Account, host and IP fields are mapped as entities. These are replay detections for the supplied schemas; adapting them to production requires reviewing their conditions and source fields.
 
 ## Example: Ingest Sample Data Into A Table
 
@@ -369,6 +346,8 @@ For a single table, use:
 
 Logs can take 5-10 minutes to appear after ingestion.
 
+See the [independent rule inventory and package mapping](scenario-detection-map.md) for all rule names and KQL files.
+
 ## Verify Analytics Rules And Incidents
 
 To verify the built-in scenario analytics rules, use Azure CLI:
@@ -376,7 +355,7 @@ To verify the built-in scenario analytics rules, use Azure CLI:
 ```powershell
 az rest --method get `
   --uri "https://management.azure.com/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.OperationalInsights/workspaces/<workspace-name>/providers/Microsoft.SecurityInsights/alertRules?api-version=2025-09-01" `
-  --query "value[?properties.displayName=='RDP brute force followed by lateral movement' || properties.displayName=='LSASS credential dumping and account creation' || properties.displayName=='Sensitive data collection and exfiltration' || properties.displayName=='Ransomware behavior with file encryption'].properties.{displayName:displayName,enabled:enabled,queryFrequency:queryFrequency,queryPeriod:queryPeriod,suppressionEnabled:suppressionEnabled,createIncident:incidentConfiguration.createIncident,grouping:incidentConfiguration.groupingConfiguration.enabled,severity:severity,entities:length(entityMappings),details:length(customDetails)}" `
+  --query "value[?starts_with(name, 'sf-')].properties.{displayName:displayName,enabled:enabled,queryFrequency:queryFrequency,queryPeriod:queryPeriod,suppressionEnabled:suppressionEnabled,createIncident:incidentConfiguration.createIncident,grouping:incidentConfiguration.groupingConfiguration.enabled,severity:severity,entities:length(entityMappings),details:length(customDetails)}" `
   -o table
 ```
 
@@ -386,10 +365,10 @@ Expected rule settings:
 Enabled=True
 QueryFrequency=PT5M
 QueryPeriod=PT6H
-SuppressionEnabled=True
+SuppressionEnabled=False
 CreateIncident=True
-Grouping=False
-Severity=Medium
+Grouping=True (same rule, display name and RunId only)
+Severity=Defined per behavior
 ```
 
 To verify incidents in Sentinel Logs:
@@ -398,10 +377,10 @@ To verify incidents in Sentinel Logs:
 SecurityIncident
 | where TimeGenerated > ago(24h)
 | where Title in~ (
-    "RDP brute force followed by lateral movement",
-    "LSASS credential dumping and account creation",
-    "Sensitive data collection and exfiltration",
-    "Ransomware behavior with file encryption"
+    "LSASS process access observed",
+    "Windows Security log cleared",
+    "Mailbox forwarding rule changed",
+    "Recovery and shadow-copy deletion commands"
 )
 | project TimeGenerated, IncidentNumber, Title, Severity, Status
 | order by TimeGenerated desc
@@ -413,10 +392,10 @@ To verify alerts:
 SecurityAlert
 | where TimeGenerated > ago(24h)
 | where AlertName in~ (
-    "RDP brute force followed by lateral movement",
-    "LSASS credential dumping and account creation",
-    "Sensitive data collection and exfiltration",
-    "Ransomware behavior with file encryption"
+    "LSASS process access observed",
+    "Windows Security log cleared",
+    "Mailbox forwarding rule changed",
+    "Recovery and shadow-copy deletion commands"
 )
 | project TimeGenerated, AlertName, AlertSeverity, ProviderName, SystemAlertId, Entities, ExtendedProperties
 | order by TimeGenerated desc
@@ -453,7 +432,8 @@ Use supported ASIM tables or custom `_CL` tables for synthetic training data.
 | `setup.ps1` | Beginner setup and optional menu launcher |
 | `scripts/Start-LogSeederOpenAI.ps1` | Interactive menu entrypoint |
 | `scripts/LogSeeder.OpenAI.psm1` | Menu logic and OpenAI/Azure OpenAI integration |
-| `scripts/Invoke-ScenarioDetectionRule.ps1` | Creates or previews Sentinel scheduled analytics rules for generated runtime scenarios |
+| `scripts/Invoke-ScenarioDetectionRules.ps1` | Creates missing independent rules for a selected telemetry package; supports preview and explicit updates |
+| `scripts/Invoke-ScenarioDetectionRule.ps1` | Compatibility wrapper for generated runtime scenarios |
 | `scripts/Invoke-SampleDataIngestion.ps1` | Original single-table ingestion engine, with KQL verification output |
 | `scripts/Invoke-AttackScenarioIngestion.ps1` | Original multi-table scenario ingestion engine, with KQL verification output |
 | `schemas/` | Reusable table schema JSON files |
@@ -474,7 +454,7 @@ Generated local files are ignored by git:
 
 - Preview mode does not make Azure changes.
 - Deploy only creates/reuses Azure resources but does not ingest rows.
-- Create detection rule creates or updates a Sentinel analytics rule but does not ingest rows.
+- Create detection rules creates missing independent definitions but does not ingest rows.
 - Deploy and ingest sends billable Log Analytics/Sentinel data.
 - Each table uses a dedicated DCR. This is more reliable for Logs Ingestion API
   propagation than updating one shared DCR with new custom streams.

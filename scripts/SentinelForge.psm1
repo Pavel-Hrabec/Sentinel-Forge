@@ -2,6 +2,7 @@ Set-StrictMode -Version Latest
 $script:ForgeRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'LogSeeder.OpenAI.psm1') -Force
 . (Join-Path $PSScriptRoot '_DetectionPreference.ps1')
+. (Join-Path $PSScriptRoot '_BehaviorRules.ps1')
 
 function Read-ForgeChoice {
     param([string]$Title, [string[]]$Items)
@@ -25,6 +26,7 @@ function Get-SentinelForgeCatalog {
         $path = Join-Path $directory.FullName 'manifest.json'
         if (-not (Test-Path -LiteralPath $path)) { continue }
         $pack = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $rules = @(Get-ScenarioBehaviorRules "pack:$($pack.id)")
         [pscustomobject]@{
             Family = "Forge $($pack.id)"
             Name = $pack.name
@@ -33,7 +35,9 @@ function Get-SentinelForgeCatalog {
             Engine = 'pack'
             SourcePath = $pack.id
             Telemetry = $pack.tableName
-            Detection = "$($pack.severity) / scenarios/$($directory.Name)/$($pack.queryFile)"
+            RuleCount = $rules.Count
+            RuleNames = @($rules.name)
+            Detection = ($rules.name -join '; ')
         }
     }
     Get-LogSeederCatalog

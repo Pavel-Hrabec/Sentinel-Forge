@@ -7,17 +7,9 @@ param location string
 param dceName string = 'sentinel-incident-lab-dce'
 param scenarioId string
 param tableName string
-param ruleId string
-param ruleDisplayName string
-param ruleDescription string
-@allowed(['High', 'Medium', 'Low', 'Informational'])
-param severity string = 'High'
-param query string
 param ingestorPrincipalId string
 @allowed(['User', 'ServicePrincipal'])
 param ingestorPrincipalType string = 'User'
-param deployRule bool = true
-param enableRule bool = true
 
 var streamName = 'Custom-${tableName}'
 var dcrName = 'sentinel-incident-lab-${toLower(scenarioId)}-dcr'
@@ -111,40 +103,6 @@ resource ingestionAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
     principalId: ingestorPrincipalId
     principalType: ingestorPrincipalType
   }
-}
-
-resource rule 'Microsoft.SecurityInsights/alertRules@2024-03-01' = if (deployRule) {
-  name: ruleId
-  scope: workspace
-  kind: 'Scheduled'
-  properties: {
-    displayName: ruleDisplayName
-    description: ruleDescription
-    severity: severity
-    enabled: enableRule
-    query: query
-    queryFrequency: 'PT5M'
-    queryPeriod: 'PT1H'
-    triggerOperator: 'GreaterThan'
-    triggerThreshold: 0
-    suppressionEnabled: true
-    suppressionDuration: 'PT20M'
-    eventGroupingSettings: { aggregationKind: 'AlertPerResult' }
-    alertDetailsOverride: { alertDisplayNameFormat: ruleDisplayName }
-    customDetails: { RunId: 'RunId' }
-    incidentConfiguration: {
-      createIncident: true
-      groupingConfiguration: {
-        enabled: true
-        reopenClosedIncident: false
-        lookbackDuration: 'PT2H'
-        matchingMethod: 'Selected'
-        groupByAlertDetails: ['DisplayName']
-        groupByCustomDetails: ['RunId']
-      }
-    }
-  }
-  dependsOn: [table]
 }
 
 output tableName string = table.name

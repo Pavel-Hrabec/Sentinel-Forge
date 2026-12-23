@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 $script:ModuleRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:ProjectRoot = Split-Path -Parent $script:ModuleRoot
 . (Join-Path $PSScriptRoot '_ScenarioProfiles.ps1')
+. (Join-Path $PSScriptRoot '_BehaviorRules.ps1')
 
 $script:DefaultCategoryMap = @{
     Authentication = @{
@@ -477,6 +478,7 @@ function New-RuntimeScenario {
             $phaseHash["eventTemplate"] = [ordered]@{}
         }
         Add-MetadataToTemplate -Template $phaseHash["eventTemplate"] -MapEntry $mapEntry
+        $phaseHash["eventTemplate"] = Convert-BehaviorTemplate $phaseHash["eventTemplate"] $mapEntry.TableName
 
         if (-not $phaseCountsByCategory.ContainsKey($category)) {
             $phaseCountsByCategory[$category] = 0
@@ -633,7 +635,7 @@ function Get-RunMode {
 function Get-ScenarioRunMode {
     $items = @(
         [pscustomobject]@{ Label = "Deploy and ingest"; Description = "Create/reuse DCE, DCR, table resources, then ingest scenario data."; Value = "deployIngest" },
-        [pscustomobject]@{ Label = "Create detection rule"; Description = "Create/update a Sentinel scheduled analytics rule for this scenario without ingesting data."; Value = "detection" },
+        [pscustomobject]@{ Label = "Create detection rules"; Description = "Create missing independent Sentinel rules for this scenario without ingesting data."; Value = "detection" },
         [pscustomobject]@{ Label = "Deploy only"; Description = "Prepare Azure resources but do not send log data."; Value = "deploy" },
         [pscustomobject]@{ Label = "Ingest only"; Description = "Send logs using schemas/*.deploy.json; does not deploy resources, but can refresh stale DCE/DCR metadata."; Value = "ingest" },
         [pscustomobject]@{ Label = "Preview command only"; Description = "Show the deploy-and-ingest command without running Azure changes."; Value = "preview" }
@@ -701,8 +703,8 @@ function Invoke-PrebuiltScenarioWorkflow {
     if (($mode.Value -eq "deployIngest" -or $previewChoice) -and -not $createDetection) {
         Write-Host ""
         Write-Host "Sentinel analytics rule" -ForegroundColor Cyan
-        Write-Host "The rule will create a Sentinel incident when the scenario logs match the detection logic." -ForegroundColor Gray
-        $createDetection = Read-YesNo -Prompt "Create analytics rule and incident after ingestion?" -DefaultYes $true
+        Write-Host "The matching independent rules create incidents for their individual behaviors. Existing rules are reused." -ForegroundColor Gray
+        $createDetection = Read-YesNo -Prompt "Create matching analytics rules after ingestion?" -DefaultYes $true
         $freshDetection = $createDetection -and ($mode.Value -eq "deployIngest" -or $previewChoice)
     }
 
@@ -727,7 +729,7 @@ function Invoke-PrebuiltScenarioWorkflow {
 
     if ($createDetection) {
         Write-Host ""
-        Write-Host "Detection rule guard: this will create or update a Sentinel analytics rule." -ForegroundColor Yellow
+        Write-Host "Detection rule guard: this creates the missing independent analytics rules. Existing definitions are kept." -ForegroundColor Yellow
         if (-not (Read-YesNo -Prompt "Continue?" -DefaultYes $true)) { return }
         Invoke-ScenarioDetectionRule -RuntimePath $runtimePath -WorkspaceConfig $WorkspaceConfig -FreshDemoRun:$freshDetection -PreviewOnly:($PreviewOnly -or $previewChoice)
     }
@@ -1411,6 +1413,7 @@ function Get-LogSeederCatalog {
     foreach ($file in Get-ScenarioFiles) {
         $scenario = Read-JsonFile -Path $file.FullName
         $profile = Get-ScenarioDetectionProfile -ScenarioKey $file.BaseName -FallbackName ($scenario.name -replace '-', ' ')
+        $rules = @(Get-ScenarioBehaviorRules "scenario:$($file.BaseName)" -AllowUnmapped)
         [pscustomobject]@{
             Family = 'Generated scenario'
             Name = $profile.DisplayName
@@ -1419,7 +1422,9 @@ function Get-LogSeederCatalog {
             Engine = 'generated'
             SourcePath = $file.FullName
             Telemetry = ($scenario.tables.PSObject.Properties.Name -join ', ')
-            Detection = 'Optional scenario analytics rule'
+            RuleCount = $rules.Count
+            RuleNames = @($rules.name)
+            Detection = ($rules.name -join '; ')
         }
     }
     $pack = Join-Path $script:ProjectRoot 'detections/artex'
@@ -1433,6 +1438,8 @@ function Get-LogSeederCatalog {
             Description = $rule.description
             Engine = 'archive'
             SourcePath = $key
+            RuleCount = 1
+            RuleNames = @($rule.title)
             Telemetry = (($evidence.$key.table | Sort-Object -Unique) -join ', ')
             Detection = "$($rule.severity) / detections/artex/$($rule.file)"
         }
