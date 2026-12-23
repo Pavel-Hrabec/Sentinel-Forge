@@ -24,6 +24,18 @@ BATCH = str(UUID(int=4))
 
 
 class ReplayTests(unittest.TestCase):
+    def test_selected_context_is_default_and_full_import_remains_valid(self):
+        for mode, extra, expected in [('selected', [], 5), ('selected', ['--context-minutes', '0'], 0), ('full', [], 0)]:
+            with self.subTest(mode=mode, extra=extra), redirect_stdout(io.StringIO()), \
+                 patch.object(CLI, 'archive_inventory', return_value=[]), \
+                 patch.object(CLI, 'select_archive_records', return_value={}), \
+                 patch.object(CLI, 'selected_rows', return_value={}), \
+                 patch.object(CLI, 'archive_context_rows', return_value={}) as context, \
+                 patch.object(CLI, 'preview') as preview:
+                CLI.main([mode, '--archive', 'example', '--preview'] + extra)
+                self.assertEqual(preview.call_args.args[-1], expected)
+                self.assertEqual(context.call_count, bool(expected))
+
     def test_existing_incident_requires_a_new_alert_from_the_current_batch(self):
         client = Azure.__new__(Azure)
         client.sentinel = '/test'

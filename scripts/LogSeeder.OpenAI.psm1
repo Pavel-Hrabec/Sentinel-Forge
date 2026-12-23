@@ -1242,7 +1242,7 @@ function Invoke-ArtexWorkflow {
     param([string]$WorkspaceConfig, [switch]$PreviewOnly)
 
     $mode = Read-MenuChoice -Title "ARTEX attack chain" -Items @(
-        [pscustomobject]@{ Label = "Selected use cases"; Description = "Upload detection evidence with optional five-minute archive context."; Value = "selected" },
+        [pscustomobject]@{ Label = "Selected use cases"; Description = "Upload detection evidence with five minutes of surrounding archive context."; Value = "selected" },
         [pscustomobject]@{ Label = "Full Azure Logs archive"; Description = "Upload the whole export. Azure ingestion is billable."; Value = "full" }
     )
     if ($null -eq $mode) { return }
@@ -1291,8 +1291,8 @@ function Invoke-ArtexWorkflow {
             $options += @('--cases', (($entries[$indices].key) -join ','))
         }
     }
-    if ($mode.Value -eq 'selected' -and $archive -and
-        (Read-Host "Include 5 minutes before and after each archive episode? [y/N]") -match '^(y|yes)$') {
+    if ($mode.Value -eq 'selected') {
+        Write-Host 'Including five minutes before and after each archive episode.' -ForegroundColor Cyan
         $options += @('--context-minutes', '5')
     }
     if ($makeRules) { $options += '--rules' }

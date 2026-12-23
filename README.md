@@ -72,7 +72,7 @@ Choose **Telemetry → ARTEX / Hugging Face archive**, then **Selected use cases
 1. The menu asks whether you downloaded the data.
 2. **No** displays the [Hugging Face dataset link](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain), explains the access conditions and returns to the menu.
 3. **Yes** asks for the local **Azure Logs directory**. If you downloaded a ZIP, extract it first. Keep its directory structure and the individual `.jsonl.gz` files.
-4. Choose the use cases, optional rule creation and optional five-minute context for selected mode.
+4. Choose the use cases, optional rule creation. Selected mode includes five-minute context automatically.
 
 The dataset is distributed separately and requires accepting its publisher's access conditions. Its licence is CC BY-NC 4.0. The importer checks the indexed source files before sending data. Its inventory describes the Azure Logs collection used to validate the six bundled rules. Compare the manifest if a later release changes those source files.
 

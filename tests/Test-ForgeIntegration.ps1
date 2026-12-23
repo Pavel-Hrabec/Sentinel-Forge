@@ -50,7 +50,7 @@ try {
     if ($preview -notmatch 'Main menu') { throw 'Unified main menu failed.' }
 
     if ($ArchivePath) {
-        Invoke-MenuCheck @('6', '1', 'yes', $ArchivePath, 'no', '3', 'no', '0') 'Selected evidence: 3 rows'
+        Invoke-MenuCheck @('6', '1', 'yes', $ArchivePath, 'no', '3', '0') 'Combined selected upload: 30 rows'
         Invoke-MenuCheck @('6', '2', 'yes', $ArchivePath, 'no', '0') 'FULL ARCHIVE UPLOAD INCURS'
     }
     Write-Output 'Forge integration checks passed. Download decisions, source catalogs, previews and original packs were verified offline.'

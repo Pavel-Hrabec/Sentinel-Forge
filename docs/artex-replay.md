@@ -17,7 +17,9 @@ See the [event and table map](artex-evidence-map.md) and [exact archived selecto
 
 ### Five-minute archive context
 
-When a local archive path is supplied in selected mode, the menu offers **Include 5 minutes before and after each archive episode?** The window starts five minutes before the first activity event and ends five minutes after the last activity event. It includes all timestamped rows in that episode's evidence tables, across hosts and accounts. Historical inventory lookups such as `DeviceInfo` keep their role as evidence and do not expand the window. Overlapping windows upload a shared context row once.
+Selected mode includes five minutes of context automatically in both the menu and CLI. The window starts five minutes before the first activity event and ends five minutes after the last activity event. It includes all timestamped rows in that episode's evidence tables, across hosts and accounts. Historical inventory lookups such as `DeviceInfo` keep their role as evidence and do not expand the window. Overlapping windows upload a shared context row once.
+
+Use `--context-minutes 0` on the CLI for an evidence-only replay.
 
 The complete selection adds **8,653 surrounding rows** for **8,673 rows total**. Preview the chosen selection to see its uncompressed payload size. Azure measures billable volume separately.
 

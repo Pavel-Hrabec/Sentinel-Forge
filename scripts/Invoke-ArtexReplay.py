@@ -215,8 +215,8 @@ def main(argv=None):
     parser.add_argument("mode", choices=("list", "selected", "full", "verify"))
     parser.add_argument("--cases", default="all", help="Comma-separated detection keys or all")
     parser.add_argument("--archive", type=Path, help="Local Azure Logs data folder")
-    parser.add_argument("--context-minutes", type=int, choices=(0, 5), default=0,
-                        help="Include archive rows around each selected episode in its evidence tables")
+    parser.add_argument("--context-minutes", type=int, choices=(0, 5),
+                        help="Minutes around selected archive episodes (default: 5 for selected mode; use 0 for evidence only)")
     parser.add_argument("--workspace", help="Resource ID of an existing Sentinel workspace")
     parser.add_argument("--existing-dcr", action="append", help="Reuse a DCR in the workspace resource group. Repeat to add capacity.")
     parser.add_argument("--rules", action="store_true", help="Create analytics rules for the selected test cases")
@@ -226,6 +226,8 @@ def main(argv=None):
     parser.add_argument("--wait", action="store_true", help="Wait for data and any requested incidents")
     parser.add_argument("--state", type=Path, default=Path(".artex-replay/last-run.json"), help="Local run receipt")
     args = parser.parse_args(argv)
+    if args.context_minutes is None:
+        args.context_minutes = 5 if args.mode == 'selected' else 0
     if args.context_minutes and (args.mode != "selected" or not args.archive):
         parser.error("--context-minutes requires selected mode with --archive")
     if args.mode == "list":
