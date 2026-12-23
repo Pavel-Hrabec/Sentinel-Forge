@@ -31,7 +31,9 @@ Each existing lab scenario has one table, one DCR, and one stable scheduled rule
 
 ## First run
 
-The template does not create a workspace. In this development project, the local ignored configuration targets the existing `DEV-Security-Monitoring` workspace. For your own workspace, fill in `config.json` with its subscription ID, tenant ID, resource group, name, and **workspace customer ID**. In the Azure portal the customer ID is the workspace ID on the workspace Overview; you can also retrieve it with `az monitor log-analytics workspace show -g <resource-group> -n <workspace-name> --query customerId -o tsv`.
+For guided first-run setup, start `Start-SentinelForge.ps1`. It checks dependencies, asks for Tenant ID, Subscription ID and Workspace ID in order, saves `config.json`, and offers sign-in. On later launches it displays the saved Sentinel target. The workspace name and resource group are resolved automatically.
+
+For the direct engine commands below, copy Workspace ID from **Log Analytics workspace > Overview** into `workspaceId`. The legacy `workspaceCustomerId` key remains supported. A minimal file containing only `workspaceId` uses the bundled lab identity defaults and resolves coordinates at runtime after sign-in.
 
 On your own machine:
 
@@ -39,22 +41,20 @@ On your own machine:
 git clone https://github.com/Pavel-Hrabec/Sentinel-Forge.git
 Set-Location .\Sentinel-Forge
 Copy-Item .\config.example.json .\config.json
-# Edit config.json with your existing workspace IDs and your demo identities/IPs.
+# Set workspaceId to the Workspace ID shown on your Log Analytics workspace Overview.
 pwsh -NoProfile -File .\Start-IncidentLab.ps1 -Action Validate
 ```
 
-Validation checks all three rule packs **offline**, without Azure calls. After it passes, sign in to the tenant and select the subscription from `config.json`:
+Validation checks all three rule packs **offline**, without Azure calls. After it passes, sign in to the tenant containing the workspace:
 
 ```powershell
-$settings = Get-Content .\config.json -Raw | ConvertFrom-Json
-az login --tenant $settings.tenantId
-az account set --subscription $settings.subscriptionId
+az login
 pwsh -NoProfile -File .\Start-IncidentLab.ps1
 ```
 
 Select `1`, `1,3`, `1-3`, `S1,S3`, or `All`; the menu shows each rule's name and its S1/S2/S3 coverage. `config.json` is ignored by Git and must not be committed.
 
-Menu actions are **Preview and validate**, **Deploy only**, **Replay only**, **Deploy and replay**, and **Verify an earlier RunId**. Deployment creates the shared DCE once and then, per scenario, the table/DCR/RBAC and rule in two phases so the table can become queryable. Replay sends the bundled records via the Azure Monitor Logs Ingestion API. Verification waits for both the expected row count and an incident whose title contains the RunId. It prints the incident number and link. The script checks subscription, tenant, workspace ARM ID, and customer ID before any Azure write.
+Menu actions are **Preview and validate**, **Deploy only**, **Replay only**, **Deploy and replay**, and **Verify an earlier RunId**. Deployment creates the shared DCE once and then, per scenario, the table/DCR/RBAC and rule in two phases so the table can become queryable. Replay sends the bundled records via the Azure Monitor Logs Ingestion API. Verification waits for both the expected row count and an incident whose title contains the RunId. It prints the incident number and link. The script resolves the target from Workspace ID, explicitly scopes operations to its subscription, and checks its tenant and resource identity before Azure writes.
 
 On a first deployment, Azure resource creation, initial table ingestion, five-minute rule scheduling, and incident synchronization can take several minutes. Use `-WaitMinutes 30` for an unattended first run. Subsequent replays skip healthy deployments, but each selected scenario must be outside its 20-minute alert suppression window. An accepted ingestion POST is not proof of an incident: the script checks both table rows and incident records.
 

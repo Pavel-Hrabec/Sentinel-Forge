@@ -1,9 +1,5 @@
 {
-  "subscriptionId": "<subscription-id>",
-  "tenantId": "<tenant-id>",
-  "resourceGroup": "<existing-workspace-resource-group>",
-  "workspaceName": "<existing-sentinel-workspace>",
-  "workspaceCustomerId": "<workspace-customer-id>",
+  "workspaceId": "<workspace-id-from-log-analytics-overview>",
   "dceName": "sentinel-incident-lab-dce",
   "entities": {
     "user": "martina.svobodova@example.invalid",

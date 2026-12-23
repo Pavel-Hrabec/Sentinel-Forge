@@ -39,9 +39,7 @@ try {
     Invoke-MenuCheck @('6', '2', 'yes', (Join-Path $root 'missing-dataset'), '0') 'Choose the downloaded Azure Logs directory'
 
     $config = Get-Content -LiteralPath (Join-Path $root 'config.example.json') -Raw | ConvertFrom-Json
-    $config.subscriptionId = '00000000-0000-0000-0000-000000000001'
-    $config.tenantId = '00000000-0000-0000-0000-000000000002'
-    $config.workspaceCustomerId = '00000000-0000-0000-0000-000000000003'
+    $config.workspaceId = '00000000-0000-0000-0000-000000000003'
     $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $configPath
     & (Join-Path $root 'Start-IncidentLab.ps1') -ConfigPath $configPath -Action Validate | Out-Null
     $global:ForgeTestAnswers.Clear()

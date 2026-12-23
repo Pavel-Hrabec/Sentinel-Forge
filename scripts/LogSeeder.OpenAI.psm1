@@ -291,22 +291,10 @@ function Ensure-WorkspaceConfig {
         throw "Workspace config is required before running LogSeeder."
     }
 
-    $workspaceName = Read-Text -Prompt "Log Analytics workspace name"
-    $workspaceId = Read-Text -Prompt "Workspace customer ID (optional)"
-    $subscriptionId = Read-Text -Prompt "Subscription ID (optional)"
-    $resourceGroup = Read-Text -Prompt "Resource group (optional)"
-    $dceName = Read-Text -Prompt "DCE name" -Default "sample-data-dce"
-
-    $cfg = [ordered]@{}
-    if (-not [string]::IsNullOrWhiteSpace($workspaceName)) { $cfg.workspaceName = $workspaceName }
-    if (-not [string]::IsNullOrWhiteSpace($workspaceId)) { $cfg.workspaceId = $workspaceId }
-    if (-not [string]::IsNullOrWhiteSpace($subscriptionId)) { $cfg.subscriptionId = $subscriptionId }
-    if (-not [string]::IsNullOrWhiteSpace($resourceGroup)) { $cfg.resourceGroup = $resourceGroup }
-    if (-not [string]::IsNullOrWhiteSpace($dceName)) { $cfg.dceName = $dceName }
-
-    if (-not $cfg.Contains("workspaceName") -and -not $cfg.Contains("workspaceId")) {
-        throw "Provide at least workspaceName or workspaceId."
-    }
+    $workspaceId = Read-Text -Prompt 'Workspace ID from the Log Analytics workspace Overview'
+    $parsedId = [guid]::Empty
+    if (-not [guid]::TryParse($workspaceId, [ref]$parsedId)) { throw 'Enter the Workspace ID GUID shown in the Azure portal.' }
+    $cfg = [ordered]@{ workspaceId = $parsedId.ToString() }
 
     Write-JsonFile -InputObject $cfg -Path $WorkspaceConfig -Depth 10
     Write-Host "Workspace config created: $WorkspaceConfig" -ForegroundColor Green

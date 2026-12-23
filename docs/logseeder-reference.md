@@ -68,6 +68,8 @@ The setup script checks for common prerequisites, creates
 
 ## Workspace Configuration
 
+Sentinel Forge uses `workspaceId` from the Log Analytics workspace Overview as its student-facing identifier. It resolves the remaining coordinates after sign-in. The full configurations below remain available for advanced use. The legacy `workspaceCustomerId` key is accepted for compatibility.
+
 The setup wizard can create `config/workspace.json` interactively. You can also
 create it manually:
 

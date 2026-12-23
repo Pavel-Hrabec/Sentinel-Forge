@@ -175,7 +175,8 @@ function Resolve-WorkspaceContext {
     Returns a hashtable with all workspace coordinates, filling gaps from az CLI context.
     #>
     param(
-        [Parameter(Mandatory)] [string] $ConfigPath
+        [Parameter(Mandatory)] [string] $ConfigPath,
+        [switch] $Offline
     )
 
     if (-not (Test-Path $ConfigPath)) {
@@ -188,12 +189,25 @@ function Resolve-WorkspaceContext {
     $subscriptionId = Get-OptionalProperty $cfg 'subscriptionId'
     $resourceGroup  = Get-OptionalProperty $cfg 'resourceGroup'
     $workspaceName  = Get-OptionalProperty $cfg 'workspaceName'
-    $workspaceId    = Get-OptionalProperty $cfg 'workspaceId'   # customerId GUID
+    $workspaceId    = Get-OptionalProperty $cfg 'workspaceId'   # Portal Workspace ID GUID
+    $legacyId       = Get-OptionalProperty $cfg 'workspaceCustomerId'
+    if ($workspaceId -and $legacyId -and $workspaceId -ine $legacyId) {
+        throw 'workspaceId and the legacy workspaceCustomerId refer to different workspaces.'
+    }
+    if (-not $workspaceId) { $workspaceId = $legacyId }
+    foreach ($value in @($workspaceId, $subscriptionId, $tenantId)) {
+        if (-not $value) { continue }
+        $parsed = [guid]::Empty
+        if (-not [guid]::TryParse($value, [ref]$parsed)) {
+            throw 'Workspace ID, subscriptionId and tenantId must be GUIDs when supplied. Copy Workspace ID from the Log Analytics workspace Overview.'
+        }
+    }
+    if (-not $workspaceId -and -not $workspaceName) {
+        throw 'Provide workspaceId from the Log Analytics workspace Overview.'
+    }
     $dceName        = Get-OptionalProperty $cfg 'dceName'
 
-    $needsResolve = (-not $tenantId) -or (-not $subscriptionId) -or (-not $resourceGroup) -or (-not $workspaceName) -or (-not $workspaceId)
-
-    if ($needsResolve) {
+    if (-not $Offline) {
         if (-not $workspaceName -and -not $workspaceId) {
             throw "workspace.json must contain at least 'workspaceName' or 'workspaceId'."
         }
@@ -204,17 +218,19 @@ function Resolve-WorkspaceContext {
         Write-Host "Resolving workspace coordinates from Azure CLI context..." -ForegroundColor DarkGray
 
         $matched = @()
-        $matched = Find-WorkspaceViaDirectLookup -WorkspaceName $workspaceName -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup
+        $matched = @(Find-WorkspaceViaDirectLookup -WorkspaceName $workspaceName -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup)
         if (-not $matched -or $matched.Count -eq 0) {
             try {
-                $matched = Find-WorkspaceViaResourceGraph -WorkspaceName $workspaceName -WorkspaceCustomerId $workspaceId -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup
+                $matched = @(Find-WorkspaceViaResourceGraph -WorkspaceName $workspaceName -WorkspaceCustomerId $workspaceId -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup)
             } catch {
                 if ($_.Exception.Message -ne 'EXT_NOT_INSTALLED') {
                     Write-Host "  Resource Graph lookup failed: $($_.Exception.Message)" -ForegroundColor Yellow
                 } else {
                     Write-Host "  (Tip: install 'az extension add --name resource-graph' for faster lookups.)" -ForegroundColor DarkGray
                 }
-                $matched = Find-WorkspaceViaListFallback -WorkspaceName $workspaceName -WorkspaceCustomerId $workspaceId -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup
+            }
+            if ($matched.Count -eq 0) {
+                $matched = @(Find-WorkspaceViaListFallback -WorkspaceName $workspaceName -WorkspaceCustomerId $workspaceId -SubscriptionId $subscriptionId -ResourceGroup $resourceGroup)
             }
         }
 
@@ -228,22 +244,32 @@ function Resolve-WorkspaceContext {
         }
 
         $m = $matched[0]
+        if (($workspaceId -and $workspaceId -ine $m.customerId) -or
+            ($subscriptionId -and $subscriptionId -ine $m.subscriptionId) -or
+            ($resourceGroup -and $resourceGroup -ine $m.resourceGroup) -or
+            ($workspaceName -and $workspaceName -ine $m.name)) {
+            throw 'Resolved workspace details conflict with the supplied configuration.'
+        }
         if (-not $subscriptionId) { $subscriptionId = $m.subscriptionId }
         if (-not $resourceGroup)  { $resourceGroup  = $m.resourceGroup }
         if (-not $workspaceName)  { $workspaceName  = $m.name }
         if (-not $workspaceId)    { $workspaceId    = $m.customerId }
-        if (-not $tenantId) {
-            $tenantId = $m.tenantId
-            if (-not $tenantId) {
-                $acct = Invoke-AzCommandJson -Arguments @('account', 'show')
-                if ($acct.Success -and $acct.Data) { $tenantId = $acct.Data.tenantId }
-            }
+        $resolvedTenant = $m.tenantId
+        if (-not $resolvedTenant) {
+            $acct = Invoke-AzCommandJson -Arguments @('account', 'show', '--subscription', $subscriptionId)
+            if ($acct.Success -and $acct.Data) { $resolvedTenant = $acct.Data.tenantId }
         }
+        if (-not $resolvedTenant) { throw 'Could not resolve the workspace tenant. Run az login for the workspace tenant.' }
+        if ($tenantId -and $tenantId -ine $resolvedTenant) { throw 'The workspace tenant differs from the supplied tenantId.' }
+        $tenantId = $resolvedTenant
     }
 
     if (-not $dceName) { $dceName = 'sample-data-dce' }
 
-    $resourceId = "/subscriptions/$subscriptionId/resourceGroups/$resourceGroup/providers/Microsoft.OperationalInsights/workspaces/$workspaceName"
+    $resourceId = $null
+    if ($subscriptionId -and $resourceGroup -and $workspaceName) {
+        $resourceId = "/subscriptions/$subscriptionId/resourceGroups/$resourceGroup/providers/Microsoft.OperationalInsights/workspaces/$workspaceName"
+    }
     return @{
         TenantId            = $tenantId
         SubscriptionId      = $subscriptionId

@@ -18,13 +18,16 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 or newer is required.' }
 if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) { throw "Configuration file not found: $ConfigPath" }
 $script:config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json -AsHashtable
-foreach ($key in @('subscriptionId', 'tenantId', 'resourceGroup', 'workspaceName', 'workspaceCustomerId', 'dceName')) {
-    if ([string]::IsNullOrWhiteSpace([string]$config[$key])) { throw "Missing config.json value: $key" }
+$defaults = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'config.example.json') -Raw | ConvertFrom-Json -AsHashtable
+foreach ($key in @('dceName', 'entities', 'blockedLocalIps')) {
+    if (-not $config.ContainsKey($key)) { $config[$key] = $defaults[$key] }
 }
-foreach ($key in @('subscriptionId', 'tenantId', 'workspaceCustomerId')) {
-    $parsedId = [guid]::Empty
-    if (-not [guid]::TryParse([string]$config[$key], [ref]$parsedId)) { throw "config.json value $key must be a GUID." }
+foreach ($key in $defaults.entities.Keys) {
+    if (-not $config.entities.ContainsKey($key)) { $config.entities[$key] = $defaults.entities[$key] }
 }
+. (Join-Path $PSScriptRoot 'scripts/_WorkspaceContext.ps1')
+$offlineContext = Resolve-WorkspaceContext -ConfigPath $ConfigPath -Offline
+$config.workspaceId = $offlineContext.WorkspaceId
 foreach ($key in @('user', 'workstation', 'server', 'cluster', 'mfaAttackIp', 'riskyAttackIp', 'patAttackIp', 'redactedLegitimateIp', 'mailSink')) {
     if ([string]::IsNullOrWhiteSpace([string]$config.entities[$key])) { throw "Missing config.json entity: $key" }
 }
@@ -37,11 +40,17 @@ foreach ($ip in @($config.blockedLocalIps)) {
     if (-not [System.Net.IPAddress]::TryParse([string]$ip, [ref]$parsedIp)) { throw 'config.json blockedLocalIps contains an invalid IP address.' }
     if (@($config.entities.Values) -contains [string]$ip) { throw 'A blocked local IP is also configured as a replay entity.' }
 }
-$script:workspaceId = "/subscriptions/$($config.subscriptionId)/resourceGroups/$($config.resourceGroup)/providers/Microsoft.OperationalInsights/workspaces/$($config.workspaceName)"
-$script:dceId = "/subscriptions/$($config.subscriptionId)/resourceGroups/$($config.resourceGroup)/providers/Microsoft.Insights/dataCollectionEndpoints/$($config.dceName)"
+$script:workspaceResourceId = $offlineContext.WorkspaceResourceId
+$script:dceId = $null
+if ($offlineContext.SubscriptionId -and $offlineContext.ResourceGroup) {
+    $script:dceId = "/subscriptions/$($offlineContext.SubscriptionId)/resourceGroups/$($offlineContext.ResourceGroup)/providers/Microsoft.Insights/dataCollectionEndpoints/$($config.dceName)"
+}
 
 function Invoke-AzJson {
     param([string[]]$Arguments)
+    if ($Arguments -notcontains '--subscription' -and $config['subscriptionId']) {
+        $Arguments += @('--subscription', $config.subscriptionId)
+    }
     $output = & az @Arguments --only-show-errors 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Azure CLI failed: $($output | Out-String)" }
     return ($output | Out-String | ConvertFrom-Json -Depth 50)
@@ -55,14 +64,23 @@ function Get-AzureToken {
 }
 
 function Assert-AzureTarget {
-    $account = Invoke-AzJson @('account', 'show', '-o', 'json')
+    $context = Resolve-WorkspaceContext -ConfigPath $ConfigPath
+    $config.subscriptionId = $context.SubscriptionId
+    $config.tenantId = $context.TenantId
+    $config.resourceGroup = $context.ResourceGroup
+    $config.workspaceName = $context.WorkspaceName
+    $config.workspaceId = $context.WorkspaceId
+    $script:workspaceResourceId = $context.WorkspaceResourceId
+    $script:dceId = "/subscriptions/$($config.subscriptionId)/resourceGroups/$($config.resourceGroup)/providers/Microsoft.Insights/dataCollectionEndpoints/$($config.dceName)"
+    $account = Invoke-AzJson @('account', 'show', '--subscription', $config.subscriptionId, '-o', 'json')
     if ($account.id -ne $config.subscriptionId -or $account.tenantId -ne $config.tenantId) {
         throw 'Azure CLI subscription or tenant differs from config.json. No Azure writes were attempted.'
     }
     $workspace = Invoke-AzJson @('monitor', 'log-analytics', 'workspace', 'show', '-g', $config.resourceGroup, '-n', $config.workspaceName, '-o', 'json')
-    if ($workspace.id -ine $workspaceId -or $workspace.customerId -ne $config.workspaceCustomerId) {
+    if ($workspace.id -ine $workspaceResourceId -or $workspace.customerId -ne $config.workspaceId) {
         throw 'Existing workspace ID or customer ID differs from config.json. No Azure writes were attempted.'
     }
+    Write-Host "Target workspace: $($config.workspaceName) / $($config.workspaceId) / subscription $($config.subscriptionId)"
     return $workspace
 }
 
@@ -243,10 +261,14 @@ function Get-Resource {
 function Get-PackResourceIds {
     param($Pack)
     $id = $Pack.Id.ToLowerInvariant()
+    $target = if ($workspaceResourceId) { $workspaceResourceId } else { '<resolved workspace resource ID>' }
+    $group = if ($config['subscriptionId'] -and $config['resourceGroup']) {
+        "/subscriptions/$($config.subscriptionId)/resourceGroups/$($config.resourceGroup)"
+    } else { '<resolved resource group ID>' }
     return @{
-        Table = "$workspaceId/tables/$($Pack.Manifest.tableName)"
-        Dcr = "/subscriptions/$($config.subscriptionId)/resourceGroups/$($config.resourceGroup)/providers/Microsoft.Insights/dataCollectionRules/sentinel-incident-lab-$id-dcr"
-        Rule = "$workspaceId/providers/Microsoft.SecurityInsights/alertRules/$($Pack.Manifest.ruleId)"
+        Table = "$target/tables/$($Pack.Manifest.tableName)"
+        Dcr = "$group/providers/Microsoft.Insights/dataCollectionRules/sentinel-incident-lab-$id-dcr"
+        Rule = "$target/providers/Microsoft.SecurityInsights/alertRules/$($Pack.Manifest.ruleId)"
     }
 }
 
@@ -278,7 +300,7 @@ function Wait-ForTable {
     param($Pack)
     for ($attempt = 1; $attempt -le 40; $attempt++) {
         try {
-            $null = Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceCustomerId, '--analytics-query', "$($Pack.Manifest.tableName) | count", '--timespan', 'P1D', '-o', 'json')
+            $null = Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceId, '--analytics-query', "$($Pack.Manifest.tableName) | count", '--timespan', 'P1D', '-o', 'json')
             return
         } catch {
             if ($attempt -eq 40) { throw "$($Pack.Id): table did not become queryable within 10 minutes." }
@@ -359,7 +381,7 @@ function Assert-ReplayWindow {
     param([object[]]$Packs)
     foreach ($pack in $Packs) {
         $query = "$($pack.Manifest.tableName) | where IsSynthetic == true and ingestion_time() > ago(20m) | summarize RecentRuns=dcount(RunId)"
-        $rows = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceCustomerId, '--analytics-query', $query, '--timespan', 'P1D', '-o', 'json'))
+        $rows = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceId, '--analytics-query', $query, '--timespan', 'P1D', '-o', 'json'))
         if ($rows.Count -gt 0 -and [int]$rows[0].RecentRuns -gt 0) {
             throw "$($pack.Id): a recent replay is still inside the rule's 20-minute suppression window. Wait before ingesting again. No new rows were sent."
         }
@@ -369,7 +391,7 @@ function Assert-ReplayWindow {
 function Get-LogCount {
     param($Pack, [string]$CurrentRunId)
     $query = "$($Pack.Manifest.tableName) | where RunId == '$CurrentRunId' and IsSynthetic == true | summarize Rows=count()"
-    $rows = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceCustomerId, '--analytics-query', $query, '--timespan', 'P1D', '-o', 'json'))
+    $rows = @(Invoke-AzJson @('monitor', 'log-analytics', 'query', '--subscription', $config.subscriptionId, '--workspace', $config.workspaceId, '--analytics-query', $query, '--timespan', 'P1D', '-o', 'json'))
     if ($rows.Count -eq 0) { return 0 }
     return [int]$rows[0].Rows
 }
@@ -377,7 +399,7 @@ function Get-LogCount {
 function Get-Incidents {
     param([string]$CurrentRunId)
     $token = Get-AzureToken 'https://management.azure.com/'
-    $uri = "https://management.azure.com$workspaceId/providers/Microsoft.SecurityInsights/incidents?api-version=2024-03-01"
+    $uri = "https://management.azure.com$workspaceResourceId/providers/Microsoft.SecurityInsights/incidents?api-version=2024-03-01"
     $found = @()
     while ($uri) {
         $page = Invoke-RestMethod -Method Get -Uri $uri -Headers @{ Authorization = "Bearer $token" }

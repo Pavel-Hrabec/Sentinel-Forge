@@ -40,30 +40,49 @@ See the [ARTEX investigation fields and KQL](docs/artex-evidence-map.md), [ARTEX
 
 ## Start here
 
-Install PowerShell 7 and Azure CLI. ARTEX additionally requires Python 3.10 or later. OpenAI or Azure OpenAI credentials are needed for AI-assisted generation.
+Install [PowerShell 7](https://aka.ms/powershell-release), then open `pwsh` and run:
 
 ```powershell
 git clone https://github.com/Pavel-Hrabec/Sentinel-Forge.git
 Set-Location Sentinel-Forge
-Copy-Item config.example.json config.json
-# Edit config.json with your existing Sentinel workspace and lab identities.
-az login --tenant <your-tenant-id>
-az account set --subscription <your-subscription-id>
 pwsh -NoProfile -File ./Start-SentinelForge.ps1
 ```
 
-The main menu offers **Telemetry**, **Detection rules** and **Configure workspace**. Configuration creates a local template when needed. Use the same root `config.json` for both engines. An existing `config/workspace.json` remains usable by individual LogSeeder scripts when passed with `-WorkspaceConfig`.
+On the first launch, Forge guides you through onboarding:
 
-The project targets an existing Log Analytics workspace with Sentinel enabled. Live work in this Development project uses `DEV-Security-Monitoring`. For another environment, configure its workspace before deployment. Forge scenario identities live in `config.json`; the generated-sample identity pool lives in `config/entities.json`.
+1. Check dependencies. Missing Azure CLI, Python 3.10+ for ARTEX, or Bicep for Forge S1-S3 deployment is reported with installation instructions.
+2. Ask for **Tenant ID**, then **Subscription ID**, then **Workspace ID**, one at a time. Each value is validated as a GUID.
+3. Save your selections to local, Git-ignored `config.json`.
+4. Ask **Sign in now?**. Accept to use Microsoft device-code sign-in for the chosen tenant and select the subscription.
+5. Resolve the workspace name and resource group, display the selected Sentinel target, and open the menu.
+
+Find Tenant ID in Microsoft Entra ID Overview, Subscription ID on the subscription's Overview, and Workspace ID on the **Log Analytics workspace Overview**. Workspace ID is the one GUID students provide for the workspace. Azure calls it `customerId` internally. The former `workspaceCustomerId` setting is accepted for existing installations.
+
+On later launches, the menu shows the configured Sentinel workspace name, Workspace ID, Subscription ID and Tenant ID. Azure CLI manages the saved sign-in session. Use **Configure workspace** to change the target or sign in again when required. Reconfiguration keeps the existing IDs as defaults and allows `q` to cancel before saving.
+
+Forge targets an existing workspace with Sentinel enabled. Live work in this Development project uses `DEV-Security-Monitoring`. Use your lab workspace for telemetry generation and replay. Forge scenario identities have example defaults in `config.json`; the generated-sample identity pool lives in `config/entities.json`.
+
+### Preview and advanced setup
 
 ```powershell
-# Inspect the menu and catalog without Azure changes.
 pwsh -NoProfile -File ./Start-SentinelForge.ps1 -PreviewOnly
 pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Catalog
-pwsh -NoProfile -File ./Start-IncidentLab.ps1 -ConfigPath ./config.json -Action Validate
+pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Configure
 ```
 
-Existing `Start-IncidentLab.ps1`, `scripts/Start-LogSeederOpenAI.ps1` and direct ingestion commands remain available. The [LogSeeder reference](docs/logseeder-reference.md) covers schemas, AI settings and advanced command-line options. The `setup.ps1` helper creates the shared configuration and supports `-StartMenu`.
+Preview mode allows local configuration and menu inspection. Sign-in is offered by the regular configuration flow. The `setup.ps1` helper uses the same wizard by default and supports `-StartMenu`.
+
+For preconfigured or noninteractive callers with an existing Azure CLI sign-in, a minimal file can also contain only Workspace ID. The shared resolver discovers the remaining coordinates:
+
+```json
+{
+  "workspaceId": "00000000-0000-0000-0000-000000000000"
+}
+```
+
+Replace that example with your actual Workspace ID. Optional explicit tenant/subscription/name settings remain supported and are checked against the resolved target. If both `workspaceId` and legacy `workspaceCustomerId` exist they must agree. Each Azure operation is scoped to the resolved subscription.
+
+Existing `Start-IncidentLab.ps1`, `scripts/Start-LogSeederOpenAI.ps1` and direct ingestion commands remain available. The [LogSeeder reference](docs/logseeder-reference.md) covers schemas, AI settings and command-line options. The regular menu walks configurations with missing tenant or subscription IDs through onboarding before live use.
 
 ## Download ARTEX data
 
@@ -95,6 +114,8 @@ ARTEX receipts are stored under `.artex-replay/`; Forge receipts use `.runs/`. T
 ```powershell
 python -m unittest discover -s tests -p test_artex_replay.py
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1
+pwsh -NoProfile -File ./tests/Test-WorkspaceContext.ps1
+pwsh -NoProfile -File ./tests/Test-ForgeOnboarding.ps1
 # Optional local archive checks, with no Azure writes:
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```
