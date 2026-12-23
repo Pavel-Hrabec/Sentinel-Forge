@@ -1,0 +1,42 @@
+[
+  {
+    "id": "windows-administration",
+    "name": "Windows discovery, account and service activity",
+    "os": "Windows",
+    "activityFile": "windows-administration.ps1",
+    "description": "A new Windows Server VM runs local discovery, creates a temporary local administrator, registers a harmless scheduled task and installs a never-started service. It removes its test objects afterwards.",
+    "activities": [
+      "Local identity and system discovery",
+      "Temporary local user and Administrators-group membership",
+      "Scheduled task running a harmless local command",
+      "Manual-start service registration; the service is never started",
+      "Removal of the scenario's own task, service and account"
+    ]
+  },
+  {
+    "id": "linux-persistence",
+    "name": "Linux discovery and temporary cron persistence",
+    "os": "Linux",
+    "activityFile": "linux-persistence.sh",
+    "description": "A new Ubuntu VM runs local discovery, executes a local script and briefly creates a cron entry that runs true. The entry and test files are removed.",
+    "activities": [
+      "Local identity, operating-system and network-interface discovery",
+      "Local shell-script creation and execution",
+      "Temporary cron file pointing to /usr/bin/true",
+      "Removal of the scenario's own cron entry and directory"
+    ]
+  },
+  {
+    "id": "linux-staging",
+    "name": "Linux file collection and archive staging",
+    "os": "Linux",
+    "activityFile": "linux-staging.sh",
+    "description": "A new Ubuntu VM creates 50 dummy documents and collects them into a local archive. It reads only its own test files, sends nothing externally and removes the directory afterwards.",
+    "activities": [
+      "Creation of 50 dummy documents in a new scenario directory",
+      "Local file enumeration and content reads",
+      "Creation and inspection of a tar.gz archive",
+      "Removal of the scenario's own documents and archive"
+    ]
+  }
+]

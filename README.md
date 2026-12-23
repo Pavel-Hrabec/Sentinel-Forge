@@ -9,6 +9,7 @@ Start the PowerShell menu and choose **1. Ingest simulated attacks**. It lists e
 2. Detection rules
 3. Telemetry utilities
 4. Configure workspace
+5. Simulate attacks by building infrastructure
 0. Back / exit
 ```
 
@@ -16,7 +17,9 @@ Choose a scenario to prepare its tables and ingest its telemetry. **After a succ
 
 See the [complete package-to-detection mapping and KQL](docs/scenario-detection-map.md). The catalog has **34 independent behavior rules plus six archive detections**.
 
-Scenario execution prepares or reuses the Azure ingestion infrastructure: tables, data collection endpoints and data collection rules in an existing Sentinel workspace. It generates or replays telemetry, then optionally creates the associated analytics rules. The current repository does not provision endpoint VMs, networks or application workloads, and it does not execute attack commands on endpoints.
+Options 1–3 prepare or reuse Azure ingestion resources, generate or replay telemetry, and manage the associated analytics rules.
+
+**Option 5 is separate: Simulate attacks by building infrastructure.** It displays a prominent red billable-resources warning, offers Windows/Linux VM scenarios, asks for a region and whether to create a separate resource group, and shows the exact resource inventory and region-specific estimated cost before requiring a typed deployment confirmation. Host activity has its own confirmation after deployment. Running activity, stopping the VM and removing its resources all stay inside option 5. It does not configure log collection, ingest replay packages or create analytics rules. See the [infrastructure scenario and cost guide](docs/infrastructure-simulations.md).
 
 The original engine retains separate **Deploy only**, **Replay only**, **Deploy and replay**, and **Verify** actions:
 
@@ -95,6 +98,7 @@ Forge targets an existing workspace with Sentinel enabled. Live work in this Dev
 pwsh -NoProfile -File ./Start-SentinelForge.ps1 -PreviewOnly
 pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Catalog
 pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Configure
+pwsh -NoProfile -File ./Start-SentinelForge.ps1 -Action Infrastructure -PreviewOnly
 ```
 
 Preview mode allows local configuration and menu inspection. Sign-in is offered by the regular configuration flow. The `setup.ps1` helper uses the same wizard by default and supports `-StartMenu`.
@@ -151,6 +155,7 @@ pwsh -NoProfile -File ./tests/Test-ArchiveWorkflow.ps1
 pwsh -NoProfile -File ./tests/Test-ConsoleEndOfInput.ps1
 pwsh -NoProfile -File ./tests/Test-DetectionPresentation.ps1
 pwsh -NoProfile -File ./tests/Test-BehaviorRuleDeployment.ps1
+pwsh -NoProfile -File ./tests/Test-InfrastructureWorkflow.ps1
 # Optional local archive checks, with no Azure writes:
 pwsh -NoProfile -File ./tests/Test-ForgeIntegration.ps1 -ArchivePath 'C:\Datasets\Azure Logs'
 ```

@@ -1,6 +1,7 @@
 config.json
 *.parameters.json
 .runs/
+.infrastructure-runs/
 *.log
 config/workspace.json
 schemas/*.deploy.json

@@ -1,0 +1,12 @@
+{
+  "verifiedAt": "2026-12-23",
+  "region": "eastus",
+  "currency": "USD",
+  "vmSize": "Standard_B2s",
+  "windowsHourly": 0.0496,
+  "linuxHourly": 0.0416,
+  "diskMonthly": 9.6,
+  "publicIpHourly": 0.005,
+  "source": "https://prices.azure.com/api/retail/prices",
+  "description": "Public pay-as-you-go Consumption meters: B2s Windows/Linux, Standard SSD Managed Disks E10 LRS Disk (128 GiB), Standard IPv4 Static Public IP. A month is normalized to 730 hours for estimation."
+}

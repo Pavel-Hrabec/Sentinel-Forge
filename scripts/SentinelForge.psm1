@@ -175,11 +175,12 @@ function Invoke-ForgeConfiguration {
 }
 
 . (Join-Path $PSScriptRoot '_ScenarioMenu.ps1')
+. (Join-Path $PSScriptRoot '_Infrastructure.ps1')
 
 function Start-SentinelForgeMenu {
     [CmdletBinding()]
     param(
-        [ValidateSet('Menu', 'Telemetry', 'Detections', 'Configure')]
+        [ValidateSet('Menu', 'Telemetry', 'Detections', 'Configure', 'Infrastructure')]
         [string]$Action = 'Menu',
         [string]$ConfigPath = (Join-Path $script:ForgeRoot 'config.json'),
         [switch]$PreviewOnly
@@ -188,6 +189,7 @@ function Start-SentinelForgeMenu {
     if ($Action -eq 'Configure') { Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null; return }
     if ($Action -eq 'Telemetry') { Invoke-ForgeTelemetryMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly; return }
     if ($Action -eq 'Detections') { Invoke-ForgeDetectionMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly; return }
+    if ($Action -eq 'Infrastructure') { Invoke-ForgeInfrastructureMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly; return }
     $settings = Get-ForgeSettings -ConfigPath $ConfigPath
     if (-not $PreviewOnly -and -not (Test-ForgeOnboarding -Settings $settings)) {
         if (-not (Invoke-ForgeConfiguration -ConfigPath $ConfigPath)) { return }
@@ -196,7 +198,7 @@ function Start-SentinelForgeMenu {
         Write-Host "`nSentinel Forge — AI Cybersecurity Academy" -ForegroundColor Cyan
         Show-ForgeTarget -ConfigPath $ConfigPath
         if ($PreviewOnly) { Write-Host 'Preview mode' -ForegroundColor Yellow }
-        $choice = Read-ForgeChoice -Title 'Main menu' -Items @('Ingest simulated attacks', 'Detection rules', 'Telemetry utilities', 'Configure workspace')
+        $choice = Read-ForgeChoice -Title 'Main menu' -Items @('Ingest simulated attacks', 'Detection rules', 'Telemetry utilities', 'Configure workspace', 'Simulate attacks by building infrastructure')
         try {
             switch ($choice) {
                 0 { return }
@@ -204,6 +206,7 @@ function Start-SentinelForgeMenu {
                 2 { Invoke-ForgeDetectionMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
                 3 { Invoke-ForgeUtilityMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
                 4 { Invoke-ForgeConfiguration -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly | Out-Null }
+                5 { Invoke-ForgeInfrastructureMenu -ConfigPath $ConfigPath -PreviewOnly:$PreviewOnly }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

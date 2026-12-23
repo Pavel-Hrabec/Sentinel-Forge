@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu', 'Telemetry', 'Detections', 'Catalog', 'Configure')]
+    [ValidateSet('Menu', 'Telemetry', 'Detections', 'Catalog', 'Configure', 'Infrastructure')]
     [string]$Action = 'Menu',
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
     [switch]$PreviewOnly
