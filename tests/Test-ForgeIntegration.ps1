@@ -39,15 +39,20 @@ try {
     }
     $module = Get-Module SentinelForge
     $scenarios = @(& $module { Get-ForgeSimulationCatalog | Sort-Object Name })
-    if ($scenarios.Count -ne 23 -or @($scenarios | Where-Object { -not $_.Description }).Count) {
-        throw 'The combined catalog must describe all 23 scenarios.'
+    if ($scenarios.Count -ne 24 -or @($scenarios | Where-Object { -not $_.Description }).Count) {
+        throw 'The combined catalog must describe 23 individual scenarios plus the ARTEX summary selection.'
     }
+    $summary = @($scenarios | Where-Object Id -eq 'archive:summary')
+    if ($summary.Count -ne 1 -or $summary[0].RuleCount -ne 6 -or $summary[0].SourcePath -ne 'summary') { throw 'Missing all-six-rule summary archive selection.' }
+    $summaryIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'archive:summary'))
+    $fullIndex = [string]($scenarios.Count + 1)
     $archiveIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'archive:entra-privileged-new-key-use'))
     $packIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'pack:S1'))
     $generatedIndex = [string](1 + [array]::IndexOf($scenarios.Id, 'scenario:brute-force-lateral-movement'))
-    Invoke-MenuCheck @('24', 'no', '0') 'https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain'
+    Invoke-MenuCheck @($fullIndex, 'no', '0') 'https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain'
+    Invoke-MenuCheck @($summaryIndex, 'no', '0') 'https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain'
     Invoke-MenuCheck @($archiveIndex, 'no', '0') 'Return to the scenario menu'
-    Invoke-MenuCheck @('24', 'yes', (Join-Path $root 'missing-dataset'), '0') 'Choose the downloaded Azure Logs directory'
+    Invoke-MenuCheck @($fullIndex, 'yes', (Join-Path $root 'missing-dataset'), '0') 'Choose the downloaded Azure Logs directory'
     Invoke-MenuCheck @($packIndex, '0') 'Validation complete. No Azure calls or writes were made.'
     Invoke-MenuCheck @($generatedIndex, '0') 'Preview mode: command was not executed.'
     Invoke-MenuCheck @('1', '0', '0') 'Choose a scenario to create its detection rules' -Action Detections
@@ -64,7 +69,8 @@ try {
 
     if ($ArchivePath) {
         Invoke-MenuCheck @($archiveIndex, 'yes', $ArchivePath, '0') 'Combined selected upload: 30 rows'
-        Invoke-MenuCheck @('24', 'yes', $ArchivePath, '0') 'FULL ARCHIVE UPLOAD INCURS'
+        Invoke-MenuCheck @($fullIndex, 'yes', $ArchivePath, '0') 'FULL ARCHIVE UPLOAD INCURS'
+        Invoke-MenuCheck @($summaryIndex, 'yes', $ArchivePath, '0') 'Combined selected upload: 8,673 rows'
     }
     Write-Output 'Forge integration checks passed. Download decisions, source catalogs, previews and original packs were verified offline.'
 } finally {

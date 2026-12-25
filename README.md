@@ -46,6 +46,7 @@ Rule and incident titles describe the observed behavior. Internal scenario keys,
 | JSON or CSV sample | Rows generated from a local example file | Review the inferred schema against your detection query |
 | AI-assisted product/vendor telemetry | Reusable custom schemas using OpenAI or Azure OpenAI | Use generated fields in a corresponding detection |
 | ARTEX selected cases | Original Azure-export records for six verified correlations, with ±5-minute context by default | Offer matching rule creation after upload |
+| ARTEX summary attack archive | All six cases in one deduplicated upload, including five minutes before/after each episode | Offer all six ARTEX rules; Yes is remembered for later summary uploads |
 | ARTEX full Azure Logs archive | Import the downloaded Azure Logs source files | Optional matching six-case replay and rule creation after import |
 
 Forge S1-S3 creates labeled synthetic copies of sanitized DEV observations. ARTEX preserves fields from the downloaded archive in typed `ArtexSeed_*_CL` tables and retains original event times in `Timestamp`. Generated scenarios and table samples use the existing LogSeeder schema and ingestion engine.
@@ -119,12 +120,12 @@ Existing `Start-IncidentLab.ps1`, `scripts/Start-LogSeederOpenAI.ps1` and direct
 
 ## Download ARTEX data
 
-Choose **1. Ingest simulated attacks**, then an archived attack case by name, or **ARTEX full attack archive (large upload)**.
+Choose **1. Ingest simulated attacks**, then **ARTEX summary attack archive (+/- 5 minutes)** for all six detection cases and surrounding context. Individual cases and **ARTEX full attack archive (large upload)** remain separate selections.
 
 1. The menu asks whether you downloaded the data.
 2. **No** displays the [Hugging Face dataset link](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain), explains the access conditions and returns to the menu.
 3. **Yes** asks for the local **Azure Logs directory**. If you downloaded a ZIP, extract it first. Keep its directory structure and the individual `.jsonl.gz` files.
-4. Upload the chosen case with five-minute context automatically. After the upload, choose whether to create its matching rules. Yes is remembered for that scenario and workspace. The full archive option includes the six matching evidence sequences so rules can be offered after import.
+4. The summary uploads all six cases together, with five-minute context and shared records included once. Individual selections upload only that case with context. After the upload, choose whether to create the matching rules (all six for the summary). Yes is remembered for that scenario and workspace. The full archive option includes the six matching evidence sequences so rules can be offered after import.
 
 Forge remembers the latest successful archive upload for each scenario and workspace. Rule-only creation uses that upload automatically and does not upload data again. The replay rule uses the original submission slot for up to one hour, allowing time for the post-upload choice and indexing. An expired or incomplete upload requires a new successful selected upload before rule creation. Advanced CLI callers can use the unique receipt under `.artex-replay/`. The standalone KQL files retain their normal production lookbacks.
 

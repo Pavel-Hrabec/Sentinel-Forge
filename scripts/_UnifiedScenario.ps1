@@ -109,6 +109,7 @@ function Invoke-UnifiedArchiveScenario {
             if (-not $settings.archiveRuns[$workspaceKey]) { $settings.archiveRuns[$workspaceKey] = @{} }
             $settings.archiveRuns[$workspaceKey][$ScenarioId] = $receipt
             foreach ($key in $CaseKeys) { $settings.archiveRuns[$workspaceKey]["archive:$key"] = $receipt }
+            if ($ScenarioId -eq 'archive:full') { $settings.archiveRuns[$workspaceKey]['archive:summary'] = $receipt }
             $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $WorkspaceConfig -Encoding utf8
         }
     }

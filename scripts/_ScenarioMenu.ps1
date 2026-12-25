@@ -11,12 +11,21 @@ function Get-ForgeSimulationCatalog {
         T1486 = 'File encryption activity associated with ransomware impact.'
         T1547 = 'Boot and logon autostart changes used to maintain persistence.'
     }
-    foreach ($item in Get-SentinelForgeCatalog | Where-Object { $_.Family -ne 'Hunting candidate' }) {
+    $catalog = @(Get-SentinelForgeCatalog)
+    foreach ($item in $catalog | Where-Object { $_.Family -ne 'Hunting candidate' }) {
         if ($item.Engine -eq 'generated' -and [IO.Path]::GetFileNameWithoutExtension($item.SourcePath) -match '^atomic-(t[0-9]+)-(.+)$') {
             $technique = $Matches[1].ToUpperInvariant()
             if ($techniques.ContainsKey($technique)) { $item.Description = $techniques[$technique] }
         }
         $item
+    }
+    $archive = @($catalog | Where-Object Family -eq 'ARTEX archive')
+    [pscustomobject]@{
+        Id = 'archive:summary'; Name = 'ARTEX summary attack archive (+/- 5 minutes)'
+        Family = 'ARTEX summary'; Engine = 'archive'; SourcePath = 'summary'
+        Description = "All $($archive.Count) verified ARTEX attack cases in one upload, with five minutes before and after each episode. Offers all matching detection rules after ingestion. Azure ingestion charges apply."
+        RuleCount = $archive.Count
+        RuleNames = @($archive | ForEach-Object { $_.RuleNames })
     }
 }
 
@@ -55,7 +64,7 @@ function Invoke-ForgeScenario {
             Invoke-UnifiedGeneratedScenario -ScenarioFile $Scenario.SourcePath -WorkspaceConfig $ConfigPath -ScenarioId $Scenario.Id -DetectionOnly:$DetectionOnly -PreviewOnly:$PreviewOnly
         }
         'archive' {
-            $keys = if ($Scenario.SourcePath -eq 'all') { @((Get-LogSeederCatalog | Where-Object Family -eq 'ARTEX archive').SourcePath) } else { @($Scenario.SourcePath) }
+            $keys = if ($Scenario.SourcePath -in @('all','summary')) { @((Get-LogSeederCatalog | Where-Object Family -eq 'ARTEX archive').SourcePath) } else { @($Scenario.SourcePath) }
             Invoke-UnifiedArchiveScenario -CaseKeys $keys -WorkspaceConfig $ConfigPath -ScenarioId $Scenario.Id -FullArchive:($Scenario.SourcePath -eq 'all') -DetectionOnly:$DetectionOnly -PreviewOnly:$PreviewOnly
         }
     }

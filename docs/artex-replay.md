@@ -2,7 +2,17 @@
 
 Choose an archived case from **1. Ingest simulated attacks**. Archive replay uses Python 3.10 or later and the existing Azure CLI session and workspace configuration. It creates custom tables in the selected workspace. The destination tables expose typed fields such as `DeviceId`, `ProcessUniqueId`, `ActivityDisplayName`, and `EventID` as columns.
 
-The scenario catalog includes each of the six archive cases by name and a full archive option. After choosing one, answer whether you downloaded the data. **No** displays the [Hugging Face dataset page](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain) and returns to the menu. **Yes** asks for the local Azure Logs directory. Sign in to Hugging Face and accept the publisher's access conditions when downloading. Extract an outer ZIP if present and preserve the original directories and individual `.jsonl.gz` files.
+The scenario catalog includes each of the six archive cases by name, an **ARTEX summary attack archive (+/- 5 minutes)** option, and a separate full archive option. After choosing one, answer whether you downloaded the data. **No** displays the [Hugging Face dataset page](https://huggingface.co/datasets/r3nzsec/air-ds-2026-001-artex-mizan-chain) and returns to the menu. **Yes** asks for the local Azure Logs directory. Sign in to Hugging Face and accept the publisher's access conditions when downloading. Extract an outer ZIP if present and preserve the original directories and individual `.jsonl.gz` files.
+
+## Summary attack archive
+
+Choose **ARTEX summary attack archive (+/- 5 minutes)** to upload all six verified cases together. This uses selected mode, not the full archive importer. It includes the attack evidence and five minutes of surrounding activity before/after each episode, with overlapping records uploaded once.
+
+For the indexed dataset this is **8,673 rows**, approximately **46 MB of uncompressed JSON**, instead of roughly 26 GB of expanded full-archive data. It still requires the downloaded Azure Logs folder and incurs ingestion charges; preview reports the actual selected payload.
+
+After a successful summary upload, answering **Yes** creates all **six** matching ARTEX analytics rules. That choice is remembered for this summary selection and workspace, so later summary uploads update the matching rule batch without repeating the question. Individual cases, the summary and the full import retain separate saved rule choices.
+
+The completed combined receipt also supports all-six-rule creation from **Detection rules > Create detection rules for a scenario > ARTEX summary attack archive (+/- 5 minutes)** without uploading again. Individual ARTEX rule selections can reuse the same receipt. A completed full import also provides an all-case receipt for summary rule-only creation. Existing expiry and completed-upload checks still apply.
 
 ## Selected evidence
 
