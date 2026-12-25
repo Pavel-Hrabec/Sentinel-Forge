@@ -154,7 +154,8 @@ function Invoke-ForgeConfiguration {
         $previousSelector = [Environment]::GetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2')
         try {
             $env:AZURE_CORE_LOGIN_EXPERIENCE_V2 = 'off'
-            & az login --tenant $tenantId --use-device-code --output none
+            Write-Host 'Starting Azure CLI interactive sign-in for the selected tenant...' -ForegroundColor Cyan
+            & az login --tenant $tenantId --output none
             $loginExitCode = $LASTEXITCODE
         } finally {
             [Environment]::SetEnvironmentVariable('AZURE_CORE_LOGIN_EXPERIENCE_V2', $previousSelector, 'Process')

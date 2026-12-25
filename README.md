@@ -83,10 +83,12 @@ On the first launch, Forge guides you through onboarding:
 1. Check dependencies. Missing Azure CLI, Python 3.10+ for ARTEX, or Bicep for Forge S1-S3 deployment is reported with installation instructions.
 2. Ask for **Tenant ID**, then **Subscription ID**, then **Workspace ID**, one at a time. Each value is validated as a GUID.
 3. Save your selections to local, Git-ignored `config.json`.
-4. Ask **Sign in now?**. Accept to use Microsoft device-code sign-in for the chosen tenant and select the subscription.
+4. Ask **Sign in now?**. Accept to use Azure CLI's standard interactive sign-in for the chosen tenant and select the subscription. Forge does not force device-code login.
 5. Resolve the workspace name and resource group, display the selected Sentinel target, and open the menu.
 
 Find Tenant ID in Microsoft Entra ID Overview, Subscription ID on the subscription's Overview, and Workspace ID on the **Log Analytics workspace Overview**. Workspace ID is the one GUID students provide for the workspace. Azure calls it `customerId` internally. The former `workspaceCustomerId` setting is accepted for existing installations.
+
+The wizard runs `az login --tenant <tenant-id>`, then selects the subscription you entered. Azure CLI chooses its normal interactive method: Windows account broker where available, or browser sign-in. It can fall back to device code when an interactive broker/browser is unavailable. See [Microsoft's Azure CLI sign-in guide](https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli-interactively). If you are already signed in through Azure CLI, answer **No** to **Sign in now?** to reuse that cached session.
 
 On later launches, the menu shows the configured Sentinel workspace name, Workspace ID, Subscription ID and Tenant ID. Azure CLI manages the saved sign-in session. Use **Configure workspace** to change the target or sign in again when required. Reconfiguration keeps the existing IDs as defaults and allows `q` to cancel before saving.
 

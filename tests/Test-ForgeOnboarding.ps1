@@ -50,8 +50,8 @@ try {
         throw 'The target Sentinel workspace was not resolved and displayed.'
     }
     $login = @($global:ForgeOnboardingCalls | Where-Object { $_[0] -eq 'login' })
-    if ($login.Count -ne 1 -or $login[0] -notcontains $tenant -or $login[0] -notcontains '--use-device-code') {
-        throw 'Onboarding did not sign in to the selected tenant.'
+    if ($login.Count -ne 1 -or $login[0] -notcontains $tenant -or $login[0] -contains '--use-device-code') {
+        throw 'Onboarding must use normal Azure CLI interactive sign-in for the selected tenant without forcing device-code authentication.'
     }
     $global:ForgeOnboardingCalls.Clear()
     $global:ForgeOnboardingAnswers.Enqueue('0')
